@@ -82,9 +82,16 @@ jobs:
             -p 127.0.0.1:3000:3000 \
             "$IMAGE:$GITHUB_SHA"
 
-          curl --fail --retry 12 \
-            --retry-connrefused --retry-delay 1 \
-            http://localhost:3000/healthz
+          if ! curl --fail --retry 20 \
+            --retry-all-errors --retry-delay 1 \
+            --max-time 3 \
+            http://127.0.0.1:3000/healthz; then
+            docker ps -a
+            docker logs tomato-smoke
+            exit 1
+          fi
+
+          docker rm -f tomato-smoke
 
       - name: Push Docker image
         run: |

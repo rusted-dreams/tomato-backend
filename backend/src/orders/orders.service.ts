@@ -8,6 +8,7 @@ import { menuItems, restaurants, riders } from '../actors/actors.schema.js';
 import { AppException } from '../common/app-error.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import { isUniqueViolation, type Database } from '../db/database.js';
+import { refunds } from '../payments/payments.schema.js';
 import { OrderPolicy } from './order.policy.js';
 import { assertLegalTransition } from './order-transitions.js';
 import {
@@ -276,6 +277,19 @@ export class OrdersService {
         actorRole: user.role,
         reason: input.reason ?? null,
       });
+
+      if (input.status === 'CANCELLED' && order.paymentStatus === 'SUCCEEDED') {
+        await tx
+          .insert(refunds)
+          .values({
+            orderId: order.id,
+            amountMinor: order.totalMinor,
+            currency: order.currency,
+            reason: input.reason ?? 'Order cancelled after payment',
+            status: 'PENDING',
+          })
+          .onConflictDoNothing();
+      }
 
       const items = await tx
         .select()

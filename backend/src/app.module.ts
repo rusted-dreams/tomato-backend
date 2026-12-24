@@ -17,6 +17,7 @@ import { envSchema, type EnvConfig } from './config/env.schema.js';
 import { EvalModule } from './eval/eval.module.js';
 import { HealthModule } from './health/health.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -65,6 +66,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     EvalModule,
     OrdersModule,
+    PaymentsModule,
     HealthModule,
   ],
   controllers: [AppController],

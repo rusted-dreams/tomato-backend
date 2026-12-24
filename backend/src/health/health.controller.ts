@@ -1,4 +1,5 @@
 import { Controller, Get, HttpStatus } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { sql } from 'drizzle-orm';
@@ -6,6 +7,7 @@ import { AppException } from '../common/app-error.js';
 import type { Database } from '../db/database.js';
 
 @ApiTags('health')
+@Public()
 @Controller()
 export class HealthController {
   constructor(@InjectDrizzle() private readonly db: Database) {}

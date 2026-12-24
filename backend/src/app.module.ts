@@ -1,4 +1,9 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import {
+  AuthenticationModule,
+  type Duration,
+} from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
@@ -6,6 +11,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { HttpErrorFilter } from './common/http-error.filter.js';
 import { envSchema, type EnvConfig } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
@@ -42,6 +48,19 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         },
       }),
     }),
+    // AuthenticationModule must load before AuthorizationModule so req.user is populated.
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvConfig, true>) => ({
+        accessToken: {
+          key: config.get('JWT_SECRET', { infer: true }),
+          ttl: config.get('JWT_EXPIRES_IN', { infer: true }) as Duration,
+        },
+        refreshToken: false,
+      }),
+    }),
+    AuthorizationModule.forRoot(),
+    AuthModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -21,6 +21,7 @@ import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RidersModule } from './riders/riders.module.js';
+import { SupportModule } from './support/support.module.js';
 import { TrackingModule } from './tracking/tracking.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -75,6 +76,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RidersModule,
     DispatchModule,
     TrackingModule,
+    SupportModule,
     HealthModule,
   ],
   controllers: [AppController],

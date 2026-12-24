@@ -44,7 +44,8 @@ label {
   color: #4b5563;
 }
 
-input {
+input,
+select {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #d1d5db;
@@ -53,7 +54,8 @@ input {
   background: #fff;
 }
 
-input:focus {
+input:focus,
+select:focus {
   outline: none;
   border-color: #d9462f;
 }
@@ -195,9 +197,39 @@ button.small {
   margin: 12px 0;
 }
 
-.response-card {
+.sticky-col {
   position: sticky;
   top: 16px;
+}
+
+.mt {
+  margin-top: 10px;
+}
+
+.badge.muted-badge {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.sse-log {
+  margin-top: 10px;
+  max-height: 280px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sse-item {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  word-break: break-all;
 }
 
 .meta {

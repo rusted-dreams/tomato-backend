@@ -16,6 +16,7 @@ import { HttpErrorFilter } from './common/http-error.filter.js';
 import { envSchema, type EnvConfig } from './config/env.schema.js';
 import { EvalModule } from './eval/eval.module.js';
 import { HealthModule } from './health/health.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -63,6 +64,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthorizationModule.forRoot(),
     AuthModule,
     EvalModule,
+    OrdersModule,
     HealthModule,
   ],
   controllers: [AppController],

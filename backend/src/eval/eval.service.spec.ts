@@ -4,6 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
 import type { EnvConfig } from '../config/env.schema.js';
 import type { Database } from '../db/database.js';
+import type { RiderLocationsService } from '../riders/rider-locations.service.js';
 import { EvalService } from './eval.service.js';
 
 describe('EvalService', () => {
@@ -13,8 +14,11 @@ describe('EvalService', () => {
     const config = {
       get: vi.fn().mockReturnValue(false),
     } as unknown as ConfigService<EnvConfig, true>;
+    const riderLocations = {
+      seedLocations: vi.fn(),
+    } as unknown as RiderLocationsService;
 
-    const service = new EvalService(db, tokens, config);
+    const service = new EvalService(db, tokens, config, riderLocations);
 
     await expect(
       service.createActors({

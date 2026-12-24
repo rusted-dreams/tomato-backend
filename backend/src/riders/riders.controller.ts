@@ -1,0 +1,71 @@
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { PublicActor } from '../actors/actors.repository.js';
+import { riders } from '../actors/actors.schema.js';
+import type { Database } from '../db/database.js';
+import { RiderLocationsService } from './rider-locations.service.js';
+
+const uuidSchema = z.uuid();
+const updateLocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+type UpdateLocationInput = z.infer<typeof updateLocationSchema>;
+
+@ApiTags('riders')
+@ApiBearerAuth()
+@Controller('api/riders')
+export class RidersController {
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly locations: RiderLocationsService,
+  ) {}
+
+  @Post(':id/location')
+  @HttpCode(HttpStatus.OK)
+  @Can.Anyone()
+  @ApiOperation({ summary: 'Ingest rider GPS ping into Redis GEO' })
+  @ApiResponse({ status: 200, description: 'Location stored' })
+  @ApiResponse({ status: 403, description: 'Caller does not own this rider' })
+  @ApiResponse({ status: 404, description: 'Rider not found' })
+  async updateLocation(
+    @CurrentUser() user: PublicActor,
+    @Param('id', { schema: uuidSchema }) riderId: string,
+    @Body({ schema: updateLocationSchema }) body: UpdateLocationInput,
+  ) {
+    const [rider] = await this.db
+      .select({ id: riders.id, actorId: riders.actorId })
+      .from(riders)
+      .where(eq(riders.id, riderId))
+      .limit(1);
+
+    if (!rider) {
+      throw new NotFoundException('Rider not found');
+    }
+    if (user.role !== 'admin' && rider.actorId !== user.id) {
+      throw new ForbiddenException('You can only update your own rider location');
+    }
+
+    return this.locations.updateLocation(riderId, body.lat, body.lng);
+  }
+}

@@ -10,6 +10,7 @@ import {
 } from '../actors/actors.schema.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import type { Database } from '../db/database.js';
+import { RiderLocationsService } from '../riders/rider-locations.service.js';
 import type {
   CreateEvalActorsInput,
   EvalActorsResponse,
@@ -31,6 +32,7 @@ export class EvalService {
     @InjectDrizzle() private readonly db: Database,
     private readonly tokens: TokenService,
     private readonly config: ConfigService<EnvConfig, true>,
+    private readonly riderLocations: RiderLocationsService,
   ) {}
 
   async createActors(input: CreateEvalActorsInput): Promise<EvalActorsResponse> {
@@ -40,7 +42,13 @@ export class EvalService {
 
     const now = new Date();
     const created = await this.db.transaction(async (tx) => {
-      const createdRiders: Array<{ id: string; actorId: string; capacity: number }> = [];
+      const createdRiders: Array<{
+        id: string;
+        actorId: string;
+        capacity: number;
+        lat: number;
+        lng: number;
+      }> = [];
       if (input.riders > 0) {
         const riderActors = await tx
           .insert(actors)
@@ -52,14 +60,20 @@ export class EvalService {
           )
           .returning({ id: actors.id });
 
+        const riderCoords = riderActors.map((actor, i) => ({
+          actorId: actor.id,
+          lat: jitter(input.near.lat, i, -90, 90),
+          lng: jitter(input.near.lng, i + 3, -180, 180),
+        }));
+
         const riderRows = await tx
           .insert(riders)
           .values(
-            riderActors.map((actor, i) => ({
-              actorId: actor.id,
+            riderCoords.map((entry) => ({
+              actorId: entry.actorId,
               capacity: input.rider_capacity,
-              lastLat: jitter(input.near.lat, i, -90, 90),
-              lastLng: jitter(input.near.lng, i + 3, -180, 180),
+              lastLat: entry.lat,
+              lastLng: entry.lng,
               lastSeenAt: now,
             })),
           )
@@ -67,8 +81,18 @@ export class EvalService {
             id: riders.id,
             actorId: riders.actorId,
             capacity: riders.capacity,
+            lastLat: riders.lastLat,
+            lastLng: riders.lastLng,
           });
-        createdRiders.push(...riderRows);
+        createdRiders.push(
+          ...riderRows.map((r) => ({
+            id: r.id,
+            actorId: r.actorId,
+            capacity: r.capacity,
+            lat: r.lastLat ?? input.near.lat,
+            lng: r.lastLng ?? input.near.lng,
+          })),
+        );
       }
 
       const createdRestaurants: Array<{ id: string; ownerActorId: string }> = [];
@@ -126,6 +150,18 @@ export class EvalService {
 
       return { createdRiders, createdRestaurants, createdCustomers };
     });
+
+    // Seed initial rider positions in Redis GEO so dispatch can find them immediately.
+    if (created.createdRiders.length > 0) {
+      await this.riderLocations.seedLocations(
+        created.createdRiders.map((r) => ({
+          riderId: r.id,
+          lat: r.lat,
+          lng: r.lng,
+        })),
+        now.getTime(),
+      );
+    }
 
     // Sign JWTs after the transaction commits to avoid holding DB connections during crypto work.
     const [riderResults, restaurantResults, customerResults] = await Promise.all([

@@ -14,6 +14,7 @@ import {
   orderAssignments,
 } from '../dispatch/dispatch.schema.js';
 import { refunds } from '../payments/payments.schema.js';
+import { TrackingService } from '../tracking/tracking.service.js';
 import { OrderPolicy } from './order.policy.js';
 import { assertLegalTransition } from './order-transitions.js';
 import {
@@ -36,6 +37,7 @@ export class OrdersService {
     @InjectDrizzle() private readonly db: Database,
     private readonly authorization: AuthorizationService,
     private readonly config: ConfigService<EnvConfig, true>,
+    private readonly tracking: TrackingService,
   ) {}
 
   async createOrder(
@@ -382,6 +384,7 @@ export class OrdersService {
       return { order: nextOrder, items };
     });
 
+    await this.tracking.publishStatusChange(updated.order.id, updated.order.status);
     return this.toResponse(updated.order, updated.items);
   }
 

@@ -22,6 +22,7 @@ import { z } from 'zod';
 import type { PublicActor } from '../actors/actors.repository.js';
 import { riders } from '../actors/actors.schema.js';
 import type { Database } from '../db/database.js';
+import { TrackingService } from '../tracking/tracking.service.js';
 import { RiderLocationsService } from './rider-locations.service.js';
 
 const uuidSchema = z.uuid();
@@ -39,6 +40,7 @@ export class RidersController {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly locations: RiderLocationsService,
+    private readonly tracking: TrackingService,
   ) {}
 
   @Post(':id/location')
@@ -66,6 +68,13 @@ export class RidersController {
       throw new ForbiddenException('You can only update your own rider location');
     }
 
-    return this.locations.updateLocation(riderId, body.lat, body.lng);
+    const updated = await this.locations.updateLocation(riderId, body.lat, body.lng);
+    await this.tracking.publishRiderLocation(
+      riderId,
+      updated.lat,
+      updated.lng,
+      updated.received_at,
+    );
+    return updated;
   }
 }

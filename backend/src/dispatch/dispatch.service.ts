@@ -15,6 +15,7 @@ import type { EnvConfig } from '../config/env.schema.js';
 import { isCheckViolation, isUniqueViolation, type Database } from '../db/database.js';
 import { orders } from '../orders/orders.schema.js';
 import { RiderLocationsService } from '../riders/rider-locations.service.js';
+import { TrackingService } from '../tracking/tracking.service.js';
 import {
   dispatchJobs,
   dispatchOffers,
@@ -36,6 +37,7 @@ export class DispatchService {
     @InjectDrizzle() private readonly db: Database,
     private readonly config: ConfigService<EnvConfig, true>,
     private readonly riderLocations: RiderLocationsService,
+    private readonly tracking: TrackingService,
   ) {}
 
   async getOffersForRider(
@@ -243,6 +245,8 @@ export class DispatchService {
         HttpStatus.CONFLICT,
       );
     }
+
+    await this.tracking.publishAssignment(result.order_id, result.rider_id);
 
     return {
       offer_id: result.offer_id,

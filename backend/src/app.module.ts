@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { envSchema } from './config/env.schema.js';
+import { envSchema, type EnvConfig } from './config/env.schema.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -23,6 +25,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envSchema,
+    }),
+    DrizzleModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvConfig, true>) => ({
+        drizzle,
+        connection: {
+          connectionString: config.get('DATABASE_URL', { infer: true }),
+          max: 20,
+        },
+      }),
     }),
   ],
   controllers: [AppController],

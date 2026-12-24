@@ -16,11 +16,13 @@ import { isCheckViolation, isUniqueViolation, type Database } from '../db/databa
 import { orders } from '../orders/orders.schema.js';
 import { RiderLocationsService } from '../riders/rider-locations.service.js';
 import { TrackingService } from '../tracking/tracking.service.js';
+import { isBatchCompatible } from './batching.js';
 import {
   dispatchJobs,
   dispatchOffers,
   orderAssignments,
 } from './dispatch.schema.js';
+import { SurgeService } from './surge.service.js';
 
 interface ClaimedJob {
   id: string;
@@ -38,6 +40,7 @@ export class DispatchService {
     private readonly config: ConfigService<EnvConfig, true>,
     private readonly riderLocations: RiderLocationsService,
     private readonly tracking: TrackingService,
+    private readonly surge: SurgeService,
   ) {}
 
   async getOffersForRider(
@@ -398,6 +401,8 @@ export class DispatchService {
         assignedRiderId: orders.assignedRiderId,
         restaurantLat: restaurants.lat,
         restaurantLng: restaurants.lng,
+        deliveryLat: orders.deliveryLat,
+        deliveryLng: orders.deliveryLng,
       })
       .from(orders)
       .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
@@ -420,18 +425,19 @@ export class DispatchService {
     }
 
     const excludedRiderIds = new Set(previousOffers.map((o) => o.riderId));
-    const radiusMeters = this.config.get('DISPATCH_RADIUS_METERS', {
-      infer: true,
-    });
     const offerTtlSeconds = this.config.get('DISPATCH_OFFER_TTL_SECONDS', {
       infer: true,
     });
+    const surgeMetrics = await this.surge.getSurgeNear(
+      orderRow.restaurantLat,
+      orderRow.restaurantLng,
+    );
 
     // Query Redis outside any DB transaction so locks are never held across network I/O.
     const candidates = await this.riderLocations.findNearbyOnlineRiders(
       orderRow.restaurantLat,
       orderRow.restaurantLng,
-      radiusMeters,
+      surgeMetrics.effective_radius_meters,
       50,
     );
 
@@ -445,6 +451,13 @@ export class DispatchService {
         candidate.riderId,
         candidate.distanceMeters,
         offerTtlSeconds,
+        {
+          restaurant: {
+            lat: orderRow.restaurantLat,
+            lng: orderRow.restaurantLng,
+          },
+          delivery: { lat: orderRow.deliveryLat, lng: orderRow.deliveryLng },
+        },
       );
       if (outcome === 'offered' || outcome === 'done') {
         return;
@@ -467,6 +480,10 @@ export class DispatchService {
     riderId: string,
     distanceMeters: number,
     offerTtlSeconds: number,
+    candidateRoute: {
+      restaurant: { lat: number; lng: number };
+      delivery: { lat: number; lng: number };
+    },
   ): Promise<'offered' | 'skip_rider' | 'done'> {
     try {
       return await this.db.transaction(async (tx) => {
@@ -513,6 +530,36 @@ export class DispatchService {
 
         if (!rider || rider.reservedSlots + rider.activeSlots >= rider.capacity) {
           return 'skip_rider' as const;
+        }
+
+        // B1 batching: a busy rider may take a 2nd order only if it shares a nearby route.
+        if (rider.activeSlots > 0) {
+          const activeRoutes = await tx
+            .select({
+              restaurantLat: restaurants.lat,
+              restaurantLng: restaurants.lng,
+              deliveryLat: orders.deliveryLat,
+              deliveryLng: orders.deliveryLng,
+            })
+            .from(orderAssignments)
+            .innerJoin(orders, eq(orderAssignments.orderId, orders.id))
+            .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
+            .where(
+              and(
+                eq(orderAssignments.riderId, rider.id),
+                eq(orderAssignments.status, 'ACTIVE'),
+              ),
+            );
+
+          const compatible = activeRoutes.every((r) =>
+            isBatchCompatible(candidateRoute, {
+              restaurant: { lat: r.restaurantLat, lng: r.restaurantLng },
+              delivery: { lat: r.deliveryLat, lng: r.deliveryLng },
+            }),
+          );
+          if (!compatible) {
+            return 'skip_rider' as const;
+          }
         }
 
         const now = new Date();

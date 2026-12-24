@@ -41,6 +41,8 @@ export const envSchema = z.object({
   ETA_ROAD_FACTOR: z.coerce.number().positive().default(1.3),
   ETA_AVG_SPEED_MPS: z.coerce.number().positive().default(7.5),
 
+  RATE_LIMIT_MAX_PER_MIN: z.coerce.number().int().positive().default(120),
+
   CURRENCY_CODE: z.string().length(3).default('INR'),
 
   AI_PROVIDER: z.string().optional(),

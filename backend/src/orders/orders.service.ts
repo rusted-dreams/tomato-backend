@@ -9,6 +9,7 @@ import { AppException } from '../common/app-error.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import { isUniqueViolation, type Database } from '../db/database.js';
 import { OrderPolicy } from './order.policy.js';
+import { assertLegalTransition } from './order-transitions.js';
 import {
   orderItems,
   orders,
@@ -20,6 +21,7 @@ import {
   normalizeOrderItems,
   type CreateOrderInput,
   type OrderResponse,
+  type UpdateOrderStatusInput,
 } from './orders.schemas.js';
 
 @Injectable()
@@ -193,6 +195,97 @@ export class OrdersService {
       .where(eq(orderItems.orderId, orderId));
 
     return this.toResponse(row.order, items);
+  }
+
+  async transitionStatus(
+    user: PublicActor,
+    orderId: string,
+    input: UpdateOrderStatusInput,
+  ): Promise<OrderResponse> {
+    const updated = await this.db.transaction(async (tx) => {
+      // Lock the orders row alone (Postgres forbids FOR UPDATE on outer-joined nullable rows).
+      const [order] = await tx
+        .select()
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .for('update')
+        .limit(1);
+
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
+
+      const [restaurant] = await tx
+        .select({ ownerActorId: restaurants.ownerActorId })
+        .from(restaurants)
+        .where(eq(restaurants.id, order.restaurantId))
+        .limit(1);
+
+      let assignedRiderActorId: string | null = null;
+      if (order.assignedRiderId) {
+        const [rider] = await tx
+          .select({ actorId: riders.actorId })
+          .from(riders)
+          .where(eq(riders.id, order.assignedRiderId))
+          .limit(1);
+        assignedRiderActorId = rider?.actorId ?? null;
+      }
+
+      assertLegalTransition({
+        from: order.status,
+        to: input.status,
+        paymentStatus: order.paymentStatus,
+        actor: user,
+        customerId: order.customerId,
+        restaurantOwnerActorId: restaurant.ownerActorId,
+        assignedRiderActorId,
+      });
+
+      const now = new Date();
+      const nextPaymentStatus =
+        input.status === 'CANCELLED' && order.paymentStatus === 'SUCCEEDED'
+          ? 'REFUND_REQUIRED'
+          : order.paymentStatus;
+
+      const [nextOrder] = await tx
+        .update(orders)
+        .set({
+          status: input.status,
+          paymentStatus: nextPaymentStatus,
+          version: order.version + 1,
+          updatedAt: now,
+          acceptedAt: input.status === 'ACCEPTED' ? now : order.acceptedAt,
+          readyAt: input.status === 'READY' ? now : order.readyAt,
+          pickedUpAt: input.status === 'PICKED_UP' ? now : order.pickedUpAt,
+          deliveredAt: input.status === 'DELIVERED' ? now : order.deliveredAt,
+          cancelledAt: input.status === 'CANCELLED' ? now : order.cancelledAt,
+          cancelledBy: input.status === 'CANCELLED' ? user.id : order.cancelledBy,
+          cancelReason:
+            input.status === 'CANCELLED'
+              ? (input.reason ?? order.cancelReason)
+              : order.cancelReason,
+        })
+        .where(eq(orders.id, orderId))
+        .returning();
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: input.status,
+        actorId: user.id,
+        actorRole: user.role,
+        reason: input.reason ?? null,
+      });
+
+      const items = await tx
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId));
+
+      return { order: nextOrder, items };
+    });
+
+    return this.toResponse(updated.order, updated.items);
   }
 
   private async findByCustomerAndKey(

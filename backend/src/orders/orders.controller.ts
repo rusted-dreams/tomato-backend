@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   HttpStatus,
   Param,
   Post,
@@ -24,8 +25,10 @@ import { AppException } from '../common/app-error.js';
 import { OrderPolicy } from './order.policy.js';
 import {
   createOrderSchema,
+  updateOrderStatusSchema,
   type CreateOrderInput,
   type OrderResponse,
+  type UpdateOrderStatusInput,
 } from './orders.schemas.js';
 import { OrdersService } from './orders.service.js';
 
@@ -80,5 +83,21 @@ export class OrdersController {
     @Param('id', { schema: uuidSchema }) orderId: string,
   ): Promise<OrderResponse> {
     return this.orders.getOrderById(user, orderId);
+  }
+
+  @Post(':id/status')
+  @HttpCode(HttpStatus.OK)
+  @Can.Anyone()
+  @ApiOperation({ summary: 'Transition an order to its next legal status' })
+  @ApiResponse({ status: 200, description: 'Order transitioned' })
+  @ApiResponse({ status: 403, description: 'Actor is not allowed to perform this transition' })
+  @ApiResponse({ status: 404, description: 'Order not found' })
+  @ApiResponse({ status: 409, description: 'Illegal transition or payment required' })
+  transitionStatus(
+    @CurrentUser() user: PublicActor,
+    @Param('id', { schema: uuidSchema }) orderId: string,
+    @Body({ schema: updateOrderStatusSchema }) body: UpdateOrderStatusInput,
+  ): Promise<OrderResponse> {
+    return this.orders.transitionStatus(user, orderId, body);
   }
 }

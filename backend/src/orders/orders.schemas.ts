@@ -22,6 +22,19 @@ export const createOrderSchema = z.object({
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
+export const updateOrderStatusSchema = z.object({
+  status: z.enum([
+    'ACCEPTED',
+    'READY',
+    'PICKED_UP',
+    'DELIVERED',
+    'CANCELLED',
+  ]),
+  reason: z.string().trim().min(1).max(300).optional(),
+});
+
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+
 export interface OrderResponse {
   id: string;
   customer_id: string;

@@ -1,0 +1,1315 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fb44423f-11c4-4a5f-a86d-e0553ead40cf",
+  "prevIds": [
+    "698922b9-c366-4229-a543-0dc47ba11809"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "assignment_status"
+      ],
+      "writes": [
+        "s|enum|public.assignment_status",
+        "n|enum|public.assignment_status",
+        "e|enum|public.assignment_status",
+        "n|type|public.assignment_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "dispatch_job_status"
+      ],
+      "writes": [
+        "s|enum|public.dispatch_job_status",
+        "n|enum|public.dispatch_job_status",
+        "e|enum|public.dispatch_job_status",
+        "n|type|public.dispatch_job_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "offer_status"
+      ],
+      "writes": [
+        "s|enum|public.offer_status",
+        "n|enum|public.offer_status",
+        "e|enum|public.offer_status",
+        "n|type|public.offer_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "dispatch_jobs"
+      ],
+      "writes": [
+        "s|tbl|public.dispatch_jobs",
+        "n|tbl|public.dispatch_jobs",
+        "e|tbl|public.dispatch_jobs",
+        "n|rel|public.dispatch_jobs",
+        "n|type|public.dispatch_jobs",
+        "n|rel|public.dispatch_jobs_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.dispatch_job_status"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "dispatch_offers"
+      ],
+      "writes": [
+        "s|tbl|public.dispatch_offers",
+        "n|tbl|public.dispatch_offers",
+        "e|tbl|public.dispatch_offers",
+        "n|rel|public.dispatch_offers",
+        "n|type|public.dispatch_offers",
+        "n|rel|public.dispatch_offers_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.offer_status"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "order_assignments"
+      ],
+      "writes": [
+        "s|tbl|public.order_assignments",
+        "n|tbl|public.order_assignments",
+        "e|tbl|public.order_assignments",
+        "n|rel|public.order_assignments",
+        "n|type|public.order_assignments",
+        "n|rel|public.order_assignments_pkey",
+        "n|rel|public.order_assignments_order_id_key",
+        "n|rel|public.order_assignments_offer_id_key"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.assignment_status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_jobs",
+        "dispatch_jobs_order_active_unique"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_jobs_order_active_unique",
+        "n|idx|public.dispatch_jobs_order_active_unique",
+        "e|idx|public.dispatch_jobs_order_active_unique",
+        "n|rel|public.dispatch_jobs_order_active_unique"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_jobs",
+        "n|sch|public",
+        "n|col|public.dispatch_jobs.order_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_jobs",
+        "dispatch_jobs_claim_idx"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_jobs_claim_idx",
+        "n|idx|public.dispatch_jobs_claim_idx",
+        "e|idx|public.dispatch_jobs_claim_idx",
+        "n|rel|public.dispatch_jobs_claim_idx"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_jobs",
+        "n|sch|public",
+        "n|col|public.dispatch_jobs.status",
+        "n|col|public.dispatch_jobs.available_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_offers",
+        "dispatch_offers_one_pending_per_order"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_offers_one_pending_per_order",
+        "n|idx|public.dispatch_offers_one_pending_per_order",
+        "e|idx|public.dispatch_offers_one_pending_per_order",
+        "n|rel|public.dispatch_offers_one_pending_per_order"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.order_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_offers",
+        "dispatch_offers_one_accepted_per_order"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_offers_one_accepted_per_order",
+        "n|idx|public.dispatch_offers_one_accepted_per_order",
+        "e|idx|public.dispatch_offers_one_accepted_per_order",
+        "n|rel|public.dispatch_offers_one_accepted_per_order"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.order_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_offers",
+        "dispatch_offers_rider_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_offers_rider_status_idx",
+        "n|idx|public.dispatch_offers_rider_status_idx",
+        "e|idx|public.dispatch_offers_rider_status_idx",
+        "n|rel|public.dispatch_offers_rider_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.rider_id",
+        "n|col|public.dispatch_offers.status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dispatch_offers",
+        "dispatch_offers_expiry_idx"
+      ],
+      "writes": [
+        "s|idx|public.dispatch_offers_expiry_idx",
+        "n|idx|public.dispatch_offers_expiry_idx",
+        "e|idx|public.dispatch_offers_expiry_idx",
+        "n|rel|public.dispatch_offers_expiry_idx"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.status",
+        "n|col|public.dispatch_offers.expires_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "order_assignments",
+        "order_assignments_rider_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.order_assignments_rider_status_idx",
+        "n|idx|public.order_assignments_rider_status_idx",
+        "e|idx|public.order_assignments_rider_status_idx",
+        "n|rel|public.order_assignments_rider_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.order_assignments",
+        "n|sch|public",
+        "n|col|public.order_assignments.rider_id",
+        "n|col|public.order_assignments.status"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "dispatch_jobs"
+      ],
+      "writes": [
+        "s|fk|public.dispatch_jobs.dispatch_jobs_order_id_orders_id_fkey",
+        "n|fk|public.dispatch_jobs.dispatch_jobs_order_id_orders_id_fkey",
+        "e|fk|public.dispatch_jobs.dispatch_jobs_order_id_orders_id_fkey",
+        "n|con|public.dispatch_jobs.dispatch_jobs_order_id_orders_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_jobs",
+        "n|sch|public",
+        "n|tbl|public.orders",
+        "n|sch|public",
+        "n|col|public.dispatch_jobs.order_id",
+        "n|col|public.orders.id",
+        "e|uniqueness|public.orders.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "dispatch_offers"
+      ],
+      "writes": [
+        "s|fk|public.dispatch_offers.dispatch_offers_order_id_orders_id_fkey",
+        "n|fk|public.dispatch_offers.dispatch_offers_order_id_orders_id_fkey",
+        "e|fk|public.dispatch_offers.dispatch_offers_order_id_orders_id_fkey",
+        "n|con|public.dispatch_offers.dispatch_offers_order_id_orders_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|tbl|public.orders",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.order_id",
+        "n|col|public.orders.id",
+        "e|uniqueness|public.orders.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "dispatch_offers"
+      ],
+      "writes": [
+        "s|fk|public.dispatch_offers.dispatch_offers_rider_id_riders_id_fkey",
+        "n|fk|public.dispatch_offers.dispatch_offers_rider_id_riders_id_fkey",
+        "e|fk|public.dispatch_offers.dispatch_offers_rider_id_riders_id_fkey",
+        "n|con|public.dispatch_offers.dispatch_offers_rider_id_riders_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|tbl|public.riders",
+        "n|sch|public",
+        "n|col|public.dispatch_offers.rider_id",
+        "n|col|public.riders.id",
+        "e|uniqueness|public.riders.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "order_assignments"
+      ],
+      "writes": [
+        "s|fk|public.order_assignments.order_assignments_order_id_orders_id_fkey",
+        "n|fk|public.order_assignments.order_assignments_order_id_orders_id_fkey",
+        "e|fk|public.order_assignments.order_assignments_order_id_orders_id_fkey",
+        "n|con|public.order_assignments.order_assignments_order_id_orders_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.order_assignments",
+        "n|sch|public",
+        "n|tbl|public.orders",
+        "n|sch|public",
+        "n|col|public.order_assignments.order_id",
+        "n|col|public.orders.id",
+        "e|uniqueness|public.orders.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "order_assignments"
+      ],
+      "writes": [
+        "s|fk|public.order_assignments.order_assignments_rider_id_riders_id_fkey",
+        "n|fk|public.order_assignments.order_assignments_rider_id_riders_id_fkey",
+        "e|fk|public.order_assignments.order_assignments_rider_id_riders_id_fkey",
+        "n|con|public.order_assignments.order_assignments_rider_id_riders_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.order_assignments",
+        "n|sch|public",
+        "n|tbl|public.riders",
+        "n|sch|public",
+        "n|col|public.order_assignments.rider_id",
+        "n|col|public.riders.id",
+        "e|uniqueness|public.riders.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "order_assignments"
+      ],
+      "writes": [
+        "s|fk|public.order_assignments.order_assignments_offer_id_dispatch_offers_id_fkey",
+        "n|fk|public.order_assignments.order_assignments_offer_id_dispatch_offers_id_fkey",
+        "e|fk|public.order_assignments.order_assignments_offer_id_dispatch_offers_id_fkey",
+        "n|con|public.order_assignments.order_assignments_offer_id_dispatch_offers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.order_assignments",
+        "n|sch|public",
+        "n|tbl|public.dispatch_offers",
+        "n|sch|public",
+        "n|col|public.order_assignments.offer_id",
+        "n|col|public.dispatch_offers.id",
+        "e|uniqueness|public.dispatch_offers.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "dispatch_jobs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "dispatch_offers",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "order_assignments",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assignment_status",
+        "values": [
+          "ACTIVE",
+          "COMPLETED",
+          "CANCELLED"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "dispatch_job_status",
+        "values": [
+          "PENDING",
+          "PROCESSING",
+          "DONE",
+          "FAILED"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "offer_status",
+        "values": [
+          "PENDING",
+          "ACCEPTED",
+          "REJECTED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "order_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "status",
+        "type": "dispatch_job_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'PENDING'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "attempt",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "max_attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "500",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "available_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "locked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "locked_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "last_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "order_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "rider_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "status",
+        "type": "offer_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'PENDING'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "distance_meters",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "offered_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "responded_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "rider_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "offer_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "status",
+        "type": "assignment_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'ACTIVE'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "assigned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "completed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "cancelled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_order_active_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" IN ('PENDING', 'PROCESSING')",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_claim_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "available_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_one_pending_per_order",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" = 'PENDING'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_one_accepted_per_order",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" = 'ACCEPTED'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_rider_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "rider_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_expiry_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_rider_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "rider_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_order_id_orders_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "order_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "orders",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_order_id_orders_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "order_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "orders",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_rider_id_riders_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "rider_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "riders",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_order_id_orders_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "order_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "orders",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_rider_id_riders_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "rider_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "riders",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_offer_id_dispatch_offers_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "offer_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "dispatch_offers",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_order_id_key",
+        "nameExplicit": false,
+        "columns": [
+          "order_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "order_assignments",
+        "name": "order_assignments_offer_id_key",
+        "nameExplicit": false,
+        "columns": [
+          "offer_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_attempt_nonneg",
+        "value": "\"attempt\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_jobs",
+        "name": "dispatch_jobs_max_attempts_positive",
+        "value": "\"max_attempts\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dispatch_offers",
+        "name": "dispatch_offers_distance_nonneg",
+        "value": "\"distance_meters\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

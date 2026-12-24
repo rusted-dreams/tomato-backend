@@ -2,12 +2,17 @@ import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PublicActor } from '../actors/actors.repository.js';
 import { menuItems, restaurants, riders } from '../actors/actors.schema.js';
 import { AppException } from '../common/app-error.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import { isUniqueViolation, type Database } from '../db/database.js';
+import {
+  dispatchJobs,
+  dispatchOffers,
+  orderAssignments,
+} from '../dispatch/dispatch.schema.js';
 import { refunds } from '../payments/payments.schema.js';
 import { OrderPolicy } from './order.policy.js';
 import { assertLegalTransition } from './order-transitions.js';
@@ -277,6 +282,84 @@ export class OrdersService {
         actorRole: user.role,
         reason: input.reason ?? null,
       });
+
+      if (input.status === 'READY') {
+        // Persist dispatch intent atomically with READY so no order is ever stranded.
+        await tx
+          .insert(dispatchJobs)
+          .values({ orderId: order.id, status: 'PENDING', availableAt: now })
+          .onConflictDoNothing();
+      }
+
+      if (input.status === 'DELIVERED') {
+        const [completed] = await tx
+          .update(orderAssignments)
+          .set({ status: 'COMPLETED', completedAt: now })
+          .where(
+            and(
+              eq(orderAssignments.orderId, order.id),
+              eq(orderAssignments.status, 'ACTIVE'),
+            ),
+          )
+          .returning({ riderId: orderAssignments.riderId });
+
+        if (completed) {
+          await tx
+            .update(riders)
+            .set({ activeSlots: sql`GREATEST(${riders.activeSlots} - 1, 0)` })
+            .where(eq(riders.id, completed.riderId));
+        }
+      }
+
+      if (input.status === 'CANCELLED') {
+        await tx
+          .update(dispatchJobs)
+          .set({ status: 'DONE', updatedAt: now })
+          .where(
+            and(
+              eq(dispatchJobs.orderId, order.id),
+              sql`${dispatchJobs.status} IN ('PENDING', 'PROCESSING')`,
+            ),
+          );
+
+        const [cancelledOffer] = await tx
+          .update(dispatchOffers)
+          .set({ status: 'CANCELLED', respondedAt: now })
+          .where(
+            and(
+              eq(dispatchOffers.orderId, order.id),
+              eq(dispatchOffers.status, 'PENDING'),
+            ),
+          )
+          .returning({ riderId: dispatchOffers.riderId });
+
+        if (cancelledOffer) {
+          await tx
+            .update(riders)
+            .set({
+              reservedSlots: sql`GREATEST(${riders.reservedSlots} - 1, 0)`,
+            })
+            .where(eq(riders.id, cancelledOffer.riderId));
+        }
+
+        const [cancelledAssignment] = await tx
+          .update(orderAssignments)
+          .set({ status: 'CANCELLED', cancelledAt: now })
+          .where(
+            and(
+              eq(orderAssignments.orderId, order.id),
+              eq(orderAssignments.status, 'ACTIVE'),
+            ),
+          )
+          .returning({ riderId: orderAssignments.riderId });
+
+        if (cancelledAssignment) {
+          await tx
+            .update(riders)
+            .set({ activeSlots: sql`GREATEST(${riders.activeSlots} - 1, 0)` })
+            .where(eq(riders.id, cancelledAssignment.riderId));
+        }
+      }
 
       if (input.status === 'CANCELLED' && order.paymentStatus === 'SUCCEEDED') {
         await tx

@@ -14,6 +14,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HttpErrorFilter } from './common/http-error.filter.js';
 import { envSchema, type EnvConfig } from './config/env.schema.js';
+import { DispatchModule } from './dispatch/dispatch.module.js';
 import { EvalModule } from './eval/eval.module.js';
 import { HealthModule } from './health/health.module.js';
 import { OrdersModule } from './orders/orders.module.js';
@@ -71,6 +72,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PaymentsModule,
     RedisModule,
     RidersModule,
+    DispatchModule,
     HealthModule,
   ],
   controllers: [AppController],

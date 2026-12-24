@@ -80,6 +80,11 @@ jobs:
         run: |
           docker run -d --name tomato-smoke \
             -p 127.0.0.1:3000:3000 \
+            -e DATABASE_URL=postgresql://smoke:smoke@127.0.0.1:5432/smoke \
+            -e REDIS_URL=redis://127.0.0.1:6379 \
+            -e JWT_SECRET=ci-smoke-jwt-secret-at-least-32-bytes \
+            -e PAYMENT_WEBHOOK_SECRET=whsec_ci_smoke \
+            -e ENABLE_EVAL_HOOKS=false \
             "$IMAGE:$GITHUB_SHA"
 
           if ! curl --fail --retry 20 \

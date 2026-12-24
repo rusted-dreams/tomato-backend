@@ -20,6 +20,18 @@ async function bootstrap() {
   });
 
   app.set('trust proxy', 1);
+  if (!isProd) {
+    // Allow local React test client requests and expose request ID header.
+    app.enableCors({
+      origin: [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:4173',
+        'http://127.0.0.1:4173',
+      ],
+      exposedHeaders: ['X-Request-Id'],
+    });
+  }
   app.use(requestIdMiddleware);
   app.enableShutdownHooks();
 

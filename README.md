@@ -3,6 +3,7 @@
 Food delivery backend built with **NestJS 12 (ESM)**, **PostgreSQL 17 + Drizzle ORM**, and **Redis 7**.
 
 - **Live API:** `https://tomato-api.shubhomkar.com`
+- **Test Client (Vercel):** `https://tomato-client.shubhomkar.com`
 - **OpenAPI Docs:** `https://tomato-api.shubhomkar.com/docs` (JSON at `/docs-json`)
 - **Health Probes:** `GET /healthz` (liveness), `GET /readyz` (Postgres + Redis readiness)
 
@@ -101,4 +102,5 @@ Required variables for `compose.prod.yml`:
 - `DATABASE_URL` (`postgresql://<user>:<pass>@postgres:5432/<db>`), `REDIS_URL` (`redis://redis:6379`)
 - `JWT_SECRET` (≥ 32 bytes), `PAYMENT_WEBHOOK_SECRET` (`whsec_aiopen_r2_test` for eval)
 - `ENABLE_EVAL_HOOKS=true` (for evaluation deployment)
+- `CORS_ORIGINS` (e.g., `https://tomato-client.shubhomkar.com,https://*.vercel.app`)
 - Optional: `AI_PROVIDER`, `AI_MODEL`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `RATE_LIMIT_MAX_PER_MIN`

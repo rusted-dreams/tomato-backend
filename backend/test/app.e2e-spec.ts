@@ -30,11 +30,13 @@ describe('App foundation (e2e)', () => {
     await app.close();
   });
 
-  it('GET / returns Hello World!', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('GET / returns tomato-api overview JSON', async () => {
+    const res = await request(app.getHttpServer()).get('/').expect(200);
+    expect(res.body).toMatchObject({
+      name: 'tomato-api',
+      docs: { swagger: '/docs', openapi_json: '/docs-json' },
+      health: { liveness: '/healthz', readiness: '/readyz' },
+    });
   });
 
   it('GET /healthz returns ok with echoed X-Request-Id', async () => {

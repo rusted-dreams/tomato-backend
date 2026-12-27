@@ -42,6 +42,7 @@ export const envSchema = z.object({
   ETA_AVG_SPEED_MPS: z.coerce.number().positive().default(7.5),
 
   RATE_LIMIT_MAX_PER_MIN: z.coerce.number().int().positive().default(120),
+  CORS_ORIGINS: z.string().optional(),
 
   CURRENCY_CODE: z.string().length(3).default('INR'),
 

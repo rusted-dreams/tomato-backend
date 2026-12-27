@@ -39,7 +39,7 @@ export class DispatchController {
   @ApiResponse({ status: 200, description: 'Offer accepted and order assigned' })
   @ApiResponse({ status: 403, description: 'Caller does not own this rider' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  @ApiResponse({ status: 409, description: 'Offer not pending or order unavailable' })
+  @ApiResponse({ status: 409, description: 'Offer not pending, order unavailable, or route incompatible' })
   @ApiResponse({ status: 410, description: 'Offer expired before acceptance' })
   acceptOffer(
     @CurrentUser() user: PublicActor,

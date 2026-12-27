@@ -12,6 +12,10 @@ export const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = 
   CANCELLED: [],
 };
 
+export function isTerminalOrderStatus(status: unknown): boolean {
+  return status === 'DELIVERED' || status === 'CANCELLED';
+}
+
 export interface TransitionContext {
   from: OrderStatus;
   to: OrderStatus;

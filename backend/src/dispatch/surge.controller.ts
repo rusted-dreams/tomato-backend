@@ -2,9 +2,10 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
+import { MAX_GEO_LATITUDE } from '../riders/geo.js';
 import { SurgeService } from './surge.service.js';
 
-const latSchema = z.coerce.number().min(-90).max(90);
+const latSchema = z.coerce.number().min(-MAX_GEO_LATITUDE).max(MAX_GEO_LATITUDE);
 const lngSchema = z.coerce.number().min(-180).max(180);
 
 @ApiTags('dispatch')

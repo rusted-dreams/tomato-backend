@@ -9,8 +9,10 @@ import { EvalService } from './eval.service.js';
 
 describe('EvalService', () => {
   it('throws 404 when ENABLE_EVAL_HOOKS is false', async () => {
-    const db = { transaction: vi.fn() } as unknown as Database;
-    const tokens = { issue: vi.fn() } as unknown as TokenService;
+    const transaction = vi.fn();
+    const issue = vi.fn();
+    const db = { transaction } as unknown as Database;
+    const tokens = { issue } as unknown as TokenService;
     const config = {
       get: vi.fn().mockReturnValue(false),
     } as unknown as ConfigService<EnvConfig, true>;
@@ -30,7 +32,7 @@ describe('EvalService', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
 
-    expect(db.transaction).not.toHaveBeenCalled();
-    expect(tokens.issue).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(issue).not.toHaveBeenCalled();
   });
 });

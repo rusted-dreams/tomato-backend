@@ -12,17 +12,16 @@ describe('JwtAuthProvider', () => {
   };
 
   function makeProvider(findById = vi.fn().mockResolvedValue(actor)) {
-    const registry = {
-      registerProvider: vi.fn(),
-    } as unknown as AuthenticationRegistry;
+    const registerProvider = vi.fn();
+    const registry = { registerProvider } as unknown as AuthenticationRegistry;
     const actors = { findById } as unknown as ActorsRepository;
     const provider = new JwtAuthProvider(actors, registry);
-    return { provider, findById, registry };
+    return { provider, findById, registerProvider };
   }
 
   it('registers itself with the authentication registry', () => {
-    const { registry } = makeProvider();
-    expect(registry.registerProvider).toHaveBeenCalledTimes(1);
+    const { registerProvider } = makeProvider();
+    expect(registerProvider).toHaveBeenCalledTimes(1);
   });
 
   it('loads the actor from the repository for a valid UUID sub', async () => {

@@ -1,13 +1,11 @@
 import { z } from 'zod';
+import { geoPointSchema } from '../riders/geo.js';
 
 export const createEvalActorsSchema = z.object({
   riders: z.number().int().min(0).max(500),
   restaurants: z.number().int().min(0).max(200),
   customers: z.number().int().min(0).max(1000),
-  near: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-  }),
+  near: geoPointSchema,
   rider_capacity: z.number().int().min(1).max(10).default(2),
 });
 

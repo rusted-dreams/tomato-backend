@@ -1,7 +1,29 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvConfig } from '../config/env.schema.js';
 import { RedisService } from '../redis/redis.service.js';
+import { geoPointSchema } from './geo.js';
+
+// One round trip for a ping or an eval batch (at most 500 riders). Redis
+// scripts do not roll back writes on error, so check the second key first.
+// GEOADD must succeed before any previous position can become fresh again.
+const WRITE_LOCATIONS = `
+  local kind = redis.call('TYPE', KEYS[2]).ok
+  if kind ~= 'none' and kind ~= 'zset' then
+    return redis.error_reply('Invalid rider timestamp index')
+  end
+  local seen = {}
+  for i = 4, #ARGV, 3 do
+    seen[#seen + 1] = ARGV[1]
+    seen[#seen + 1] = ARGV[i]
+  end
+  redis.call('GEOADD', KEYS[1], unpack(ARGV, 2))
+  return redis.call('ZADD', KEYS[2], unpack(seen))
+`;
 
 export const RIDER_GEO_KEY = 'riders:geo';
 export const RIDER_LAST_SEEN_KEY = 'riders:last_seen';
@@ -32,13 +54,14 @@ export class RiderLocationsService {
     lat: number,
     lng: number,
     receivedAtMs = Date.now(),
-  ): Promise<{ rider_id: string; lat: number; lng: number; received_at: string; online: true }> {
-    const client = await this.redis.ensureConnected();
-    const pipeline = client.pipeline();
-    // Redis GEO expects (longitude, latitude) order.
-    pipeline.geoadd(RIDER_GEO_KEY, lng, lat, riderId);
-    pipeline.zadd(RIDER_LAST_SEEN_KEY, receivedAtMs, riderId);
-    await pipeline.exec();
+  ): Promise<{
+    rider_id: string;
+    lat: number;
+    lng: number;
+    received_at: string;
+    online: true;
+  }> {
+    await this.seedLocations([{ riderId, lat, lng }], receivedAtMs);
 
     return {
       rider_id: riderId,
@@ -54,13 +77,29 @@ export class RiderLocationsService {
     receivedAtMs = Date.now(),
   ): Promise<void> {
     if (entries.length === 0) return;
-    const client = await this.redis.ensureConnected();
-    const pipeline = client.pipeline();
+    const positions: Array<string | number> = [];
     for (const entry of entries) {
-      pipeline.geoadd(RIDER_GEO_KEY, entry.lng, entry.lat, entry.riderId);
-      pipeline.zadd(RIDER_LAST_SEEN_KEY, receivedAtMs, entry.riderId);
+      if (!geoPointSchema.safeParse(entry).success) {
+        throw new BadRequestException('Coordinates outside Redis GEO bounds');
+      }
+      positions.push(entry.lng, entry.lat, entry.riderId);
     }
-    await pipeline.exec();
+
+    try {
+      const client = await this.redis.ensureConnected();
+      await client.eval(
+        WRITE_LOCATIONS,
+        2,
+        RIDER_GEO_KEY,
+        RIDER_LAST_SEEN_KEY,
+        receivedAtMs,
+        ...positions,
+      );
+    } catch (cause) {
+      throw new ServiceUnavailableException('Location storage unavailable', {
+        cause,
+      });
+    }
   }
 
   async findNearbyOnlineRiders(
@@ -70,53 +109,58 @@ export class RiderLocationsService {
     limit = 20,
     nowMs = Date.now(),
   ): Promise<NearbyRider[]> {
+    if (limit <= 0) return [];
+
     const client = await this.redis.ensureConnected();
-    const raw = (await client.call(
-      'GEOSEARCH',
-      RIDER_GEO_KEY,
-      'FROMLONLAT',
-      String(lng),
-      String(lat),
-      'BYRADIUS',
-      String(radiusMeters),
-      'm',
-      'ASC',
-      'COUNT',
-      String(limit),
-      'WITHDIST',
-    )) as Array<[string, string]>;
-
-    if (!raw || raw.length === 0) {
-      return [];
-    }
-
-    const riderIds = raw.map(([id]) => id);
-    const scores = (await client.call(
-      'ZMSCORE',
-      RIDER_LAST_SEEN_KEY,
-      ...riderIds,
-    )) as Array<string | null>;
-
     const offlineMs =
       this.config.get('RIDER_OFFLINE_SECONDS', { infer: true }) * 1000;
     const cutoffMs = nowMs - offlineMs;
 
-    const online: NearbyRider[] = [];
-    for (let i = 0; i < raw.length; i++) {
-      const score = scores[i];
-      if (!score) continue;
-      const lastSeenMs = Number(score);
-      if (lastSeenMs <= cutoffMs) continue;
-      online.push({
-        riderId: raw[i][0],
-        distanceMeters: Number(raw[i][1]),
-        lastSeenMs,
-      });
+    // Redis counts offline positions too. Request more positions in the same
+    // radius only if the previous search was full but too few riders were online.
+    for (let count = limit; ; count *= 2) {
+      const raw = (await client.call(
+        'GEOSEARCH',
+        RIDER_GEO_KEY,
+        'FROMLONLAT',
+        String(lng),
+        String(lat),
+        'BYRADIUS',
+        String(radiusMeters),
+        'm',
+        'ASC',
+        'COUNT',
+        String(count),
+        'WITHDIST',
+      )) as Array<[string, string]>;
+
+      if (!raw.length) return [];
+
+      const scores = await client.zmscore(
+        RIDER_LAST_SEEN_KEY,
+        raw.map(([id]) => id),
+      );
+      // Rebuild from the latest ordering because riders may move between reads.
+      const online: NearbyRider[] = [];
+      for (const [i, [riderId, distance]] of raw.entries()) {
+        const lastSeenMs = Number(scores[i]);
+        if (scores[i] === null || lastSeenMs <= cutoffMs) continue;
+        online.push({
+          riderId,
+          distanceMeters: Number(distance),
+          lastSeenMs,
+        });
+        if (online.length === limit) return online;
+      }
+
+      if (raw.length < count) return online;
     }
-    return online;
   }
 
-  async getPresence(riderId: string, nowMs = Date.now()): Promise<RiderPresence> {
+  async getPresence(
+    riderId: string,
+    nowMs = Date.now(),
+  ): Promise<RiderPresence> {
     const client = await this.redis.ensureConnected();
     const [posRaw, scoreRaw] = await Promise.all([
       client.geopos(RIDER_GEO_KEY, riderId),

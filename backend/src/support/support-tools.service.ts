@@ -15,6 +15,7 @@ import {
   dispatchOffers,
   orderAssignments,
 } from '../dispatch/dispatch.schema.js';
+import { isTerminalOrderStatus } from '../orders/order-transitions.js';
 import {
   orders,
   orderStatusHistory,
@@ -144,7 +145,7 @@ export class SupportToolsService {
       total: order.totalMinor,
       currency: order.currency,
       assigned_rider_id: order.assignedRiderId,
-      eta_seconds: order.etaSeconds,
+      eta_seconds: isTerminalOrderStatus(order.status) ? null : order.etaSeconds,
       placed_at: order.placedAt.toISOString(),
       accepted_at: order.acceptedAt?.toISOString() ?? null,
       ready_at: order.readyAt?.toISOString() ?? null,
@@ -212,13 +213,14 @@ export class SupportToolsService {
     const [order] = await this.db
       .select({
         assignedRiderId: orders.assignedRiderId,
+        status: orders.status,
         etaSeconds: orders.etaSeconds,
       })
       .from(orders)
       .where(eq(orders.id, orderId))
       .limit(1);
 
-    if (!order || !order.assignedRiderId) {
+    if (!order || !order.assignedRiderId || isTerminalOrderStatus(order.status)) {
       return {
         assigned: false,
         rider_id: null,

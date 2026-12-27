@@ -13,10 +13,10 @@ import {
   dispatchOffers,
   orderAssignments,
 } from '../dispatch/dispatch.schema.js';
-import { refunds } from '../payments/payments.schema.js';
+import { recordCancellationRefund } from '../payments/cancellation-refund.js';
 import { TrackingService } from '../tracking/tracking.service.js';
 import { OrderPolicy } from './order.policy.js';
-import { assertLegalTransition } from './order-transitions.js';
+import { assertLegalTransition, isTerminalOrderStatus } from './order-transitions.js';
 import {
   orderItems,
   orders,
@@ -239,14 +239,19 @@ export class OrdersService {
         assignedRiderActorId = rider?.actorId ?? null;
       }
 
+      const access = {
+        customerId: order.customerId,
+        restaurantOwnerActorId: restaurant.ownerActorId,
+        assignedRiderActorId,
+      };
+      // Transition errors contain the current status. Check visibility first.
+      await this.authorization.authorize(OrderPolicy, 'view', user, access);
       assertLegalTransition({
+        ...access,
         from: order.status,
         to: input.status,
         paymentStatus: order.paymentStatus,
         actor: user,
-        customerId: order.customerId,
-        restaurantOwnerActorId: restaurant.ownerActorId,
-        assignedRiderActorId,
       });
 
       const now = new Date();
@@ -260,6 +265,9 @@ export class OrdersService {
         .set({
           status: input.status,
           paymentStatus: nextPaymentStatus,
+          ...(isTerminalOrderStatus(input.status)
+            ? { etaSeconds: null, etaUpdatedAt: null }
+            : {}),
           version: order.version + 1,
           updatedAt: now,
           acceptedAt: input.status === 'ACCEPTED' ? now : order.acceptedAt,
@@ -364,16 +372,11 @@ export class OrdersService {
       }
 
       if (input.status === 'CANCELLED' && order.paymentStatus === 'SUCCEEDED') {
-        await tx
-          .insert(refunds)
-          .values({
-            orderId: order.id,
-            amountMinor: order.totalMinor,
-            currency: order.currency,
-            reason: input.reason ?? 'Order cancelled after payment',
-            status: 'PENDING',
-          })
-          .onConflictDoNothing();
+        await recordCancellationRefund(
+          tx,
+          order,
+          input.reason ?? 'Order cancelled after payment',
+        );
       }
 
       const items = await tx
@@ -384,7 +387,11 @@ export class OrdersService {
       return { order: nextOrder, items };
     });
 
-    await this.tracking.publishStatusChange(updated.order.id, updated.order.status);
+    await this.tracking.publishStatusChange(
+      updated.order.id,
+      updated.order.status,
+      updated.order.assignedRiderId,
+    );
     return this.toResponse(updated.order, updated.items);
   }
 
@@ -419,6 +426,8 @@ export class OrdersService {
     order: Order,
     items: Array<typeof orderItems.$inferSelect>,
   ): OrderResponse {
+    // Older finished orders may still have an ETA persisted.
+    const finished = isTerminalOrderStatus(order.status);
     return {
       id: order.id,
       customer_id: order.customerId,
@@ -433,8 +442,8 @@ export class OrdersService {
         address: order.deliveryAddress,
       },
       assigned_rider_id: order.assignedRiderId,
-      eta_seconds: order.etaSeconds,
-      eta_updated_at: order.etaUpdatedAt?.toISOString() ?? null,
+      eta_seconds: finished ? null : order.etaSeconds,
+      eta_updated_at: finished ? null : order.etaUpdatedAt?.toISOString() ?? null,
       items: items.map((item) => ({
         menu_item_id: item.menuItemId,
         name: item.nameSnapshot,

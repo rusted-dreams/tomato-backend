@@ -13,7 +13,7 @@ import {
   dispatchOffers,
   orderAssignments,
 } from '../dispatch/dispatch.schema.js';
-import { refunds } from '../payments/payments.schema.js';
+import { recordCancellationRefund } from '../payments/cancellation-refund.js';
 import { TrackingService } from '../tracking/tracking.service.js';
 import { OrderPolicy } from './order.policy.js';
 import { assertLegalTransition } from './order-transitions.js';
@@ -364,16 +364,11 @@ export class OrdersService {
       }
 
       if (input.status === 'CANCELLED' && order.paymentStatus === 'SUCCEEDED') {
-        await tx
-          .insert(refunds)
-          .values({
-            orderId: order.id,
-            amountMinor: order.totalMinor,
-            currency: order.currency,
-            reason: input.reason ?? 'Order cancelled after payment',
-            status: 'PENDING',
-          })
-          .onConflictDoNothing();
+        await recordCancellationRefund(
+          tx,
+          order,
+          input.reason ?? 'Order cancelled after payment',
+        );
       }
 
       const items = await tx

@@ -7,6 +7,7 @@ import { AppException } from '../common/app-error.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import { isUniqueViolation, type Database } from '../db/database.js';
 import { orders } from '../orders/orders.schema.js';
+import { recordCancellationRefund } from './cancellation-refund.js';
 import { paymentEvents } from './payments.schema.js';
 import type { PaymentWebhookInput } from './payments.schemas.js';
 import { verifyWebhookSignature } from './webhook-signature.js';
@@ -75,15 +76,24 @@ export class PaymentsService {
           options.payload.type === 'payment.succeeded' &&
           order.paymentStatus === 'PENDING'
         ) {
-          nextPaymentStatus = 'SUCCEEDED';
+          nextPaymentStatus =
+            order.status === 'CANCELLED' ? 'REFUND_REQUIRED' : 'SUCCEEDED';
           await tx
             .update(orders)
             .set({
-              paymentStatus: 'SUCCEEDED',
+              paymentStatus: nextPaymentStatus,
               version: order.version + 1,
               updatedAt: new Date(),
             })
             .where(eq(orders.id, order.id));
+
+          if (nextPaymentStatus === 'REFUND_REQUIRED') {
+            await recordCancellationRefund(
+              tx,
+              order,
+              order.cancelReason ?? 'Payment received after cancellation',
+            );
+          }
         }
 
         return {

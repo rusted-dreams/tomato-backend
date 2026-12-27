@@ -1,0 +1,874 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1f21a49e-0e18-4c06-835f-7ec2c119d96a",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "actor_role"
+      ],
+      "writes": [
+        "s|enum|public.actor_role",
+        "n|enum|public.actor_role",
+        "e|enum|public.actor_role",
+        "n|type|public.actor_role"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "actors"
+      ],
+      "writes": [
+        "s|tbl|public.actors",
+        "n|tbl|public.actors",
+        "e|tbl|public.actors",
+        "n|rel|public.actors",
+        "n|type|public.actors",
+        "n|rel|public.actors_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.actor_role"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "menu_items"
+      ],
+      "writes": [
+        "s|tbl|public.menu_items",
+        "n|tbl|public.menu_items",
+        "e|tbl|public.menu_items",
+        "n|rel|public.menu_items",
+        "n|type|public.menu_items",
+        "n|rel|public.menu_items_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurants"
+      ],
+      "writes": [
+        "s|tbl|public.restaurants",
+        "n|tbl|public.restaurants",
+        "e|tbl|public.restaurants",
+        "n|rel|public.restaurants",
+        "n|type|public.restaurants",
+        "n|rel|public.restaurants_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "riders"
+      ],
+      "writes": [
+        "s|tbl|public.riders",
+        "n|tbl|public.riders",
+        "e|tbl|public.riders",
+        "n|rel|public.riders",
+        "n|type|public.riders",
+        "n|rel|public.riders_pkey",
+        "n|rel|public.riders_actor_id_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "actors",
+        "actors_email_unique_idx"
+      ],
+      "writes": [
+        "s|idx|public.actors_email_unique_idx",
+        "n|idx|public.actors_email_unique_idx",
+        "e|idx|public.actors_email_unique_idx",
+        "n|rel|public.actors_email_unique_idx"
+      ],
+      "reads": [
+        "n|tbl|public.actors",
+        "n|sch|public",
+        "n|col|public.actors.email"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "actors",
+        "actors_role_idx"
+      ],
+      "writes": [
+        "s|idx|public.actors_role_idx",
+        "n|idx|public.actors_role_idx",
+        "e|idx|public.actors_role_idx",
+        "n|rel|public.actors_role_idx"
+      ],
+      "reads": [
+        "n|tbl|public.actors",
+        "n|sch|public",
+        "n|col|public.actors.role"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "menu_items",
+        "menu_items_restaurant_idx"
+      ],
+      "writes": [
+        "s|idx|public.menu_items_restaurant_idx",
+        "n|idx|public.menu_items_restaurant_idx",
+        "e|idx|public.menu_items_restaurant_idx",
+        "n|rel|public.menu_items_restaurant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.menu_items",
+        "n|sch|public",
+        "n|col|public.menu_items.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "restaurants",
+        "restaurants_owner_idx"
+      ],
+      "writes": [
+        "s|idx|public.restaurants_owner_idx",
+        "n|idx|public.restaurants_owner_idx",
+        "e|idx|public.restaurants_owner_idx",
+        "n|rel|public.restaurants_owner_idx"
+      ],
+      "reads": [
+        "n|tbl|public.restaurants",
+        "n|sch|public",
+        "n|col|public.restaurants.owner_actor_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "menu_items"
+      ],
+      "writes": [
+        "s|fk|public.menu_items.menu_items_restaurant_id_restaurants_id_fkey",
+        "n|fk|public.menu_items.menu_items_restaurant_id_restaurants_id_fkey",
+        "e|fk|public.menu_items.menu_items_restaurant_id_restaurants_id_fkey",
+        "n|con|public.menu_items.menu_items_restaurant_id_restaurants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.menu_items",
+        "n|sch|public",
+        "n|tbl|public.restaurants",
+        "n|sch|public",
+        "n|col|public.menu_items.restaurant_id",
+        "n|col|public.restaurants.id",
+        "e|uniqueness|public.restaurants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurants"
+      ],
+      "writes": [
+        "s|fk|public.restaurants.restaurants_owner_actor_id_actors_id_fkey",
+        "n|fk|public.restaurants.restaurants_owner_actor_id_actors_id_fkey",
+        "e|fk|public.restaurants.restaurants_owner_actor_id_actors_id_fkey",
+        "n|con|public.restaurants.restaurants_owner_actor_id_actors_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.restaurants",
+        "n|sch|public",
+        "n|tbl|public.actors",
+        "n|sch|public",
+        "n|col|public.restaurants.owner_actor_id",
+        "n|col|public.actors.id",
+        "e|uniqueness|public.actors.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "riders"
+      ],
+      "writes": [
+        "s|fk|public.riders.riders_actor_id_actors_id_fkey",
+        "n|fk|public.riders.riders_actor_id_actors_id_fkey",
+        "e|fk|public.riders.riders_actor_id_actors_id_fkey",
+        "n|con|public.riders.riders_actor_id_actors_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.riders",
+        "n|sch|public",
+        "n|tbl|public.actors",
+        "n|sch|public",
+        "n|col|public.riders.actor_id",
+        "n|col|public.actors.id",
+        "e|uniqueness|public.actors.id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "schema": "public",
+      "name": "actors",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "menu_items",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "restaurants",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "riders",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "actor_role",
+      "values": [
+        "customer",
+        "restaurant",
+        "rider",
+        "admin"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "role",
+      "type": "actor_role",
+      "typeSchema": "public",
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "email",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "password_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "restaurant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "price_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "available",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "true",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "owner_actor_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "lat",
+      "type": "double precision",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "lng",
+      "type": "double precision",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "actor_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "capacity",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "2",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "reserved_slots",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "active_slots",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "last_lat",
+      "type": "double precision",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "last_lng",
+      "type": "double precision",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "last_seen_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "actors_email_unique_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "email",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"email\" IS NOT NULL",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "actors_role_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "role",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "menu_items_restaurant_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "restaurants_owner_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "owner_actor_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "menu_items_restaurant_id_restaurants_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurants",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "restaurants_owner_actor_id_actors_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "owner_actor_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "actors",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_actor_id_actors_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "actor_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "actors",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "actors",
+      "name": "actors_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "menu_items_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "restaurants_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_actor_id_key",
+      "nameExplicit": false,
+      "columns": [
+        "actor_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "public",
+      "table": "menu_items",
+      "name": "menu_items_price_positive",
+      "value": "\"price_minor\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "restaurants_lat_range",
+      "value": "\"lat\" BETWEEN -90 AND 90",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurants",
+      "name": "restaurants_lng_range",
+      "value": "\"lng\" BETWEEN -180 AND 180",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_capacity_positive",
+      "value": "\"capacity\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_reserved_nonneg",
+      "value": "\"reserved_slots\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_active_nonneg",
+      "value": "\"active_slots\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "riders",
+      "name": "riders_slots_within_capacity",
+      "value": "\"reserved_slots\" + \"active_slots\" <= \"capacity\"",
+      "entityType": "checks"
+    }
+  ]
+}

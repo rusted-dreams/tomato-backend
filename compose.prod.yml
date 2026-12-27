@@ -1,15 +1,109 @@
 services:
-  api:
-    image: ghcr.io/rusted-dreams/tomato-backend:${IMAGE_TAG:-latest}
+  postgres:
+    image: postgres:17-alpine
     restart: unless-stopped
+    mem_limit: 768m
     environment:
-      NODE_ENV: production
-      PORT: 3000
+      POSTGRES_USER: ${POSTGRES_USER:-tomato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-tomato}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tomato} -d ${POSTGRES_DB:-tomato}"]
       interval: 5s
       timeout: 3s
       retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 320m
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    image: ghcr.io/rusted-dreams/tomato-backend:${IMAGE_TAG:-latest}
+    restart: "no"
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+
+  api:
+    image: ghcr.io/rusted-dreams/tomato-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET is required}
+      PAYMENT_WEBHOOK_TOLERANCE_SECONDS: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:-300}
+      ENABLE_EVAL_HOOKS: ${ENABLE_EVAL_HOOKS:-false}
+      DISPATCH_RADIUS_METERS: ${DISPATCH_RADIUS_METERS:-5000}
+      DISPATCH_OFFER_TTL_SECONDS: ${DISPATCH_OFFER_TTL_SECONDS:-30}
+      RIDER_OFFLINE_SECONDS: ${RIDER_OFFLINE_SECONDS:-60}
+      ETA_ROAD_FACTOR: ${ETA_ROAD_FACTOR:-1.3}
+      ETA_AVG_SPEED_MPS: ${ETA_AVG_SPEED_MPS:-7.5}
+      RATE_LIMIT_MAX_PER_MIN: ${RATE_LIMIT_MAX_PER_MIN:-120}
+      CURRENCY_CODE: ${CURRENCY_CODE:-INR}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OBSERVE_APP_KEY: ${OBSERVE_APP_KEY:-}
+      OBSERVE_APP_SECRET: ${OBSERVE_APP_SECRET:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    image: ghcr.io/rusted-dreams/tomato-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    mem_limit: 384m
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET is required}
+      ENABLE_EVAL_HOOKS: ${ENABLE_EVAL_HOOKS:-false}
+      DISPATCH_RADIUS_METERS: ${DISPATCH_RADIUS_METERS:-5000}
+      DISPATCH_OFFER_TTL_SECONDS: ${DISPATCH_OFFER_TTL_SECONDS:-30}
+      RIDER_OFFLINE_SECONDS: ${RIDER_OFFLINE_SECONDS:-60}
+      DISPATCH_WORKER_POLL_MS: ${DISPATCH_WORKER_POLL_MS:-300}
+      ETA_ROAD_FACTOR: ${ETA_ROAD_FACTOR:-1.3}
+      ETA_AVG_SPEED_MPS: ${ETA_AVG_SPEED_MPS:-7.5}
+      RATE_LIMIT_MAX_PER_MIN: ${RATE_LIMIT_MAX_PER_MIN:-120}
 
   caddy:
     image: caddy:2-alpine
@@ -28,5 +122,7 @@ services:
       - caddy_config:/config
 
 volumes:
+  postgres_data:
+  redis_data:
   caddy_data:
   caddy_config:

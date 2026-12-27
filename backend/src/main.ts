@@ -1,15 +1,56 @@
+import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { requestIdMiddleware } from './common/request-id.middleware.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const isProd = process.env.NODE_ENV === 'production';
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
-    rawBody: true
+    rawBody: true,
+    logger: isProd
+      ? new ConsoleLogger({
+          json: true,
+          logLevels: ['log', 'warn', 'error', 'fatal'],
+          redact: ['password', 'authorization', 'token', 'x-signature'],
+        })
+      : undefined,
   });
+
+  app.set('trust proxy', 1);
+  if (!isProd) {
+    // Allow local React test client requests and expose request ID header.
+    app.enableCors({
+      origin: [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:4173',
+        'http://127.0.0.1:4173',
+      ],
+      exposedHeaders: ['X-Request-Id'],
+    });
+  }
+  app.use(requestIdMiddleware);
   app.enableShutdownHooks();
-  await app.listen(
-    process.env.PORT ?? 3000,
-    '0.0.0.0',
-);
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Tomato Delivery Backend API')
+    .setDescription(
+      'Food delivery backend featuring idempotent orders, signed payment webhooks, rider tracking, async dispatch, live tracking with ETA, and grounded AI support.',
+    )
+    .setVersion('0.1.0')
+    .addBearerAuth()
+    .build();
+  const documentFactory = () =>
+    SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, documentFactory);
+
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+
+  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 await bootstrap();

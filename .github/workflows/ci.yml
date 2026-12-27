@@ -80,6 +80,11 @@ jobs:
         run: |
           docker run -d --name tomato-smoke \
             -p 127.0.0.1:3000:3000 \
+            -e DATABASE_URL=postgresql://smoke:smoke@127.0.0.1:5432/smoke \
+            -e REDIS_URL=redis://127.0.0.1:6379 \
+            -e JWT_SECRET=ci-smoke-jwt-secret-at-least-32-bytes \
+            -e PAYMENT_WEBHOOK_SECRET=whsec_ci_smoke \
+            -e ENABLE_EVAL_HOOKS=false \
             "$IMAGE:$GITHUB_SHA"
 
           if ! curl --fail --retry 20 \
@@ -111,19 +116,6 @@ jobs:
       id-token: write
 
     steps:
-      - name: Debug OIDC claims
-        run: |
-          curl -fsS \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" |
-          python3 -c '
-          import sys, json, base64
-          token = json.load(sys.stdin)["value"]
-          payload = token.split(".")[1]
-          claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-          print("Subject:", claims["sub"])
-          print("Audience:", claims["aud"])
-          '
       - name: Authenticate with AWS
         uses: aws-actions/configure-aws-credentials@v6
         with:

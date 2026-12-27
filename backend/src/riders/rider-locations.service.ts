@@ -70,50 +70,52 @@ export class RiderLocationsService {
     limit = 20,
     nowMs = Date.now(),
   ): Promise<NearbyRider[]> {
+    if (limit <= 0) return [];
+
     const client = await this.redis.ensureConnected();
-    const raw = (await client.call(
-      'GEOSEARCH',
-      RIDER_GEO_KEY,
-      'FROMLONLAT',
-      String(lng),
-      String(lat),
-      'BYRADIUS',
-      String(radiusMeters),
-      'm',
-      'ASC',
-      'COUNT',
-      String(limit),
-      'WITHDIST',
-    )) as Array<[string, string]>;
-
-    if (!raw || raw.length === 0) {
-      return [];
-    }
-
-    const riderIds = raw.map(([id]) => id);
-    const scores = (await client.call(
-      'ZMSCORE',
-      RIDER_LAST_SEEN_KEY,
-      ...riderIds,
-    )) as Array<string | null>;
-
     const offlineMs =
       this.config.get('RIDER_OFFLINE_SECONDS', { infer: true }) * 1000;
     const cutoffMs = nowMs - offlineMs;
 
-    const online: NearbyRider[] = [];
-    for (let i = 0; i < raw.length; i++) {
-      const score = scores[i];
-      if (!score) continue;
-      const lastSeenMs = Number(score);
-      if (lastSeenMs <= cutoffMs) continue;
-      online.push({
-        riderId: raw[i][0],
-        distanceMeters: Number(raw[i][1]),
-        lastSeenMs,
-      });
+    // Redis counts offline positions too. Request more positions in the same
+    // radius only if the previous search was full but too few riders were online.
+    for (let count = limit; ; count *= 2) {
+      const raw = (await client.call(
+        'GEOSEARCH',
+        RIDER_GEO_KEY,
+        'FROMLONLAT',
+        String(lng),
+        String(lat),
+        'BYRADIUS',
+        String(radiusMeters),
+        'm',
+        'ASC',
+        'COUNT',
+        String(count),
+        'WITHDIST',
+      )) as Array<[string, string]>;
+
+      if (!raw.length) return [];
+
+      const scores = await client.zmscore(
+        RIDER_LAST_SEEN_KEY,
+        raw.map(([id]) => id),
+      );
+      // Rebuild from the latest ordering because riders may move between reads.
+      const online: NearbyRider[] = [];
+      for (const [i, [riderId, distance]] of raw.entries()) {
+        const lastSeenMs = Number(scores[i]);
+        if (scores[i] === null || lastSeenMs <= cutoffMs) continue;
+        online.push({
+          riderId,
+          distanceMeters: Number(distance),
+          lastSeenMs,
+        });
+        if (online.length === limit) return online;
+      }
+
+      if (raw.length < count) return online;
     }
-    return online;
   }
 
   async getPresence(riderId: string, nowMs = Date.now()): Promise<RiderPresence> {

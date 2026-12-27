@@ -23,6 +23,7 @@ describe('RiderLocationsService', () => {
       call: vi.fn(),
       geopos: vi.fn(),
       zscore: vi.fn(),
+      zmscore: vi.fn(),
     };
     const redis = {
       ensureConnected: vi.fn().mockResolvedValue(client),
@@ -49,21 +50,72 @@ describe('RiderLocationsService', () => {
 
   it('excludes riders silent for 60 seconds or more from nearby search', async () => {
     const { service, client } = makeService();
-    client.call
-      .mockResolvedValueOnce([
-        ['r-fresh', '120.5'],
-        ['r-stale', '200.0'],
-        ['r-missing', '300.0'],
-      ])
-      .mockResolvedValueOnce([
-        String(now - 59_999),
-        String(now - 60_000),
-        null,
-      ]);
+    client.call.mockResolvedValueOnce([
+      ['r-fresh', '120.5'],
+      ['r-stale', '200.0'],
+      ['r-missing', '300.0'],
+    ]);
+    client.zmscore.mockResolvedValueOnce([
+      String(now - 59_999),
+      String(now - 60_000),
+      null,
+    ]);
 
     const result = await service.findNearbyOnlineRiders(12.9716, 77.5946, 5000, 10, now);
     expect(result).toEqual([
       { riderId: 'r-fresh', distanceMeters: 120.5, lastSeenMs: now - 59_999 },
     ]);
+  });
+
+  it('finds the 51st rider when the nearest 50 are offline', async () => {
+    const { service, client } = makeService();
+    const positions = Array.from({ length: 50 }, (_, i) => [
+      `offline-${i}`,
+      String(i),
+    ]);
+    positions.push(['available', '120']);
+    client.call.mockImplementation((...args: string[]) => {
+      const count = Number(args[args.indexOf('COUNT') + 1]);
+      return positions.slice(0, count);
+    });
+    client.zmscore.mockImplementation((_key: string, ids: string[]) =>
+      ids.map((id) => String(id === 'available' ? now : now - 60_000)),
+    );
+
+    const result = await service.findNearbyOnlineRiders(12, 77, 5000, 50, now);
+
+    expect(result).toEqual([
+      { riderId: 'available', distanceMeters: 120, lastSeenMs: now },
+    ]);
+  });
+
+  it('keeps only the nearest online riders after widening the search', async () => {
+    const { service, client } = makeService();
+    const nearest = [
+      ['a', '10'],
+      ['missing', '20'],
+    ];
+    client.call
+      .mockResolvedValueOnce(nearest)
+      .mockResolvedValueOnce([...nearest, ['b', '30'], ['c', '40']]);
+    client.zmscore
+      .mockResolvedValueOnce([String(now), null])
+      .mockResolvedValueOnce([String(now), null, String(now), String(now)]);
+
+    const result = await service.findNearbyOnlineRiders(12, 77, 5000, 2, now);
+
+    expect(result.map((rider) => rider.riderId)).toEqual(['a', 'b']);
+  });
+
+  it('stops when all positions in the radius have been checked', async () => {
+    const { service, client } = makeService();
+    const positions = [['offline', '10']];
+    client.call.mockResolvedValue(positions);
+    client.zmscore.mockResolvedValue([String(now - 60_000)]);
+
+    const result = await service.findNearbyOnlineRiders(12, 77, 5000, 1, now);
+
+    expect(result).toEqual([]);
+    expect(client.call).toHaveBeenCalledTimes(2);
   });
 });

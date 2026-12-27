@@ -58,6 +58,12 @@ Unauthorized/missing orders return JSON `403`/`404` before streaming headers ope
 
 The stream closes after sending a `DELIVERED` or `CANCELLED` status. Reconnecting to a finished order returns one final snapshot with `location: null`, `location_stale: true` and `eta_seconds: null`, then closes.
 
+### AI support
+
+Send `{"order_id":"<order UUID>","question":"Why is my order late?"}` to `POST /api/support/ask` with the authorized actor's Bearer token.
+
+The model must call `getOrderStatus` and choose whether to lead with status, delay, or ETA. The server then reads the latest evidence and writes the answer. It never forwards model-generated prose. When `grounded_by` is `llm`, `tool_calls_used` lists the tools the model called. When the provider is unavailable, skips the status lookup, or gives an invalid response, `grounded_by` is `fallback` and the list describes the four evidence tools called directly by the server.
+
 ### Bonus features included
 - **B1 — Route batching:** Riders with `capacity >= 2` and an active order can receive a 2nd nearby order (pickup ≤ 1.5 km, dropoff ≤ 2.0 km) while preserving all slot/lock invariants.
 - **B2 — Surge-aware assignment:** `GET /api/dispatch/surge` computes live demand/supply ratio and dynamically expands dispatch radius under high load.

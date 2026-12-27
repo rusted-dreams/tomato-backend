@@ -7,13 +7,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { Observable, of } from 'rxjs';
 import type { PublicActor } from '../actors/actors.repository.js';
 import { restaurants, riders } from '../actors/actors.schema.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import type { Database } from '../db/database.js';
 import { orderAssignments } from '../dispatch/dispatch.schema.js';
+import { isTerminalOrderStatus } from '../orders/order-transitions.js';
 import { orders } from '../orders/orders.schema.js';
 import { RedisService } from '../redis/redis.service.js';
 import {
@@ -29,10 +30,6 @@ export interface TrackingEvent {
 
 export function orderChannel(orderId: string): string {
   return `order:${orderId}:events`;
-}
-
-function isTerminal(status: unknown): boolean {
-  return status === 'DELIVERED' || status === 'CANCELLED';
 }
 
 @Injectable()
@@ -60,12 +57,18 @@ export class TrackingService {
   async publishStatusChange(orderId: string, status: string): Promise<void> {
     await this.publish(orderId, {
       type: 'status',
-      data: { order_id: orderId, status, at: new Date().toISOString() },
+      data: {
+        order_id: orderId,
+        status,
+        ...(isTerminalOrderStatus(status) ? { eta_seconds: null } : {}),
+        at: new Date().toISOString(),
+      },
     });
   }
 
   async publishAssignment(orderId: string, riderId: string): Promise<void> {
     const eta = await this.computeAndPersistOrderEta(orderId, riderId);
+    if (!eta) return;
     await this.publish(orderId, {
       type: 'assignment',
       data: {
@@ -117,10 +120,8 @@ export class TrackingService {
           avgSpeedMps,
         });
 
-        await this.db
-          .update(orders)
-          .set({ etaSeconds, etaUpdatedAt: new Date() })
-          .where(eq(orders.id, row.orderId));
+        const saved = await this.saveActiveEta(row.orderId, riderId, etaSeconds);
+        if (!saved) return;
 
         await this.publish(row.orderId, {
           type: 'location',
@@ -143,7 +144,7 @@ export class TrackingService {
     orderId: string,
   ): Promise<Observable<MessageEvent>> {
     const snapshot = await this.buildAuthorizedSnapshot(user, orderId);
-    if (isTerminal(snapshot.status)) {
+    if (isTerminalOrderStatus(snapshot.status)) {
       return of({ type: 'snapshot', data: snapshot });
     }
     const channel = orderChannel(orderId);
@@ -166,7 +167,7 @@ export class TrackingService {
             type: event.type,
             data: event.data,
           });
-          if (event.type === 'status' && isTerminal(event.data.status)) {
+          if (event.type === 'status' && isTerminalOrderStatus(event.data.status)) {
             subscriber.complete();
           }
         } catch {
@@ -250,7 +251,7 @@ export class TrackingService {
       at: new Date().toISOString(),
     };
     const riderId = row.order.assignedRiderId;
-    if (!riderId || isTerminal(snapshot.status)) return snapshot;
+    if (!riderId || isTerminalOrderStatus(snapshot.status)) return snapshot;
 
     const presence = await this.readRiderPresence(riderId);
     // The assignment may have ended while Redis was returning the rider's
@@ -270,7 +271,7 @@ export class TrackingService {
 
     if (!current) throw new NotFoundException('Order not found');
     snapshot.status = current.status;
-    if (isTerminal(current.status) || current.activeRiderId !== riderId) {
+    if (isTerminalOrderStatus(current.status) || current.activeRiderId !== riderId) {
       return snapshot;
     }
 
@@ -312,7 +313,7 @@ export class TrackingService {
       .where(eq(orders.id, orderId))
       .limit(1);
 
-    if (!row) return { etaSeconds: null, locationStale: true };
+    if (!row || isTerminalOrderStatus(row.orderStatus)) return null;
 
     const presence = await this.readRiderPresence(riderId);
     const etaSeconds =
@@ -330,12 +331,28 @@ export class TrackingService {
           })
         : null;
 
-    await this.db
+    const saved = await this.saveActiveEta(orderId, riderId, etaSeconds);
+    return saved ? { etaSeconds, locationStale: !presence.online } : null;
+  }
+
+  private async saveActiveEta(
+    orderId: string,
+    riderId: string,
+    etaSeconds: number | null,
+  ): Promise<boolean> {
+    // An in-flight ping or assignment must not restore a finished order's ETA.
+    const [saved] = await this.db
       .update(orders)
       .set({ etaSeconds, etaUpdatedAt: new Date() })
-      .where(eq(orders.id, orderId));
-
-    return { etaSeconds, locationStale: !presence.online };
+      .where(
+        and(
+          eq(orders.id, orderId),
+          eq(orders.assignedRiderId, riderId),
+          inArray(orders.status, ['READY', 'PICKED_UP']),
+        ),
+      )
+      .returning({ id: orders.id });
+    return Boolean(saved);
   }
 
   private async readRiderPresence(riderId: string) {

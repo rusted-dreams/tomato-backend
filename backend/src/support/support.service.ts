@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { PublicActor } from '../actors/actors.repository.js';
 import type { EnvConfig } from '../config/env.schema.js';
+import { isTerminalOrderStatus } from '../orders/order-transitions.js';
 import {
   classifyDelayReason,
   type DelayReasonCode,
@@ -105,7 +106,10 @@ export class SupportService {
       lastPingAgeSeconds: riderPresence.last_ping_age_seconds,
     });
 
-    const etaSeconds = riderPresence.online ? order.eta_seconds : null;
+    // The parallel evidence reads can straddle delivery or cancellation.
+    const finished = isTerminalOrderStatus(order.status);
+    const etaSeconds =
+      !finished && riderPresence.online ? order.eta_seconds : null;
 
     return {
       order_id: orderId,
@@ -123,10 +127,12 @@ export class SupportService {
       grounded_by: plan ? 'llm' : 'fallback',
       provider: plan?.provider ?? null,
       evidence: {
-        order,
+        order: finished ? { ...order, eta_seconds: null } : order,
         timeline,
         dispatch,
-        rider_presence: riderPresence,
+        rider_presence: finished
+          ? { ...riderPresence, eta_seconds: null }
+          : riderPresence,
       },
     };
   }
@@ -138,6 +144,7 @@ export class SupportService {
     focus: AnswerPlan['focus'] = 'STATUS',
   ): string {
     const progress = `Your order status is ${status}.`;
+    if (isTerminalOrderStatus(status)) return progress;
     const eta =
       etaSeconds !== null
         ? `Current ETA is about ${Math.ceil(etaSeconds / 60)} minute(s) (${etaSeconds}s).`

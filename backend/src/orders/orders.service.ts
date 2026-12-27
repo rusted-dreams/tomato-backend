@@ -16,7 +16,7 @@ import {
 import { recordCancellationRefund } from '../payments/cancellation-refund.js';
 import { TrackingService } from '../tracking/tracking.service.js';
 import { OrderPolicy } from './order.policy.js';
-import { assertLegalTransition } from './order-transitions.js';
+import { assertLegalTransition, isTerminalOrderStatus } from './order-transitions.js';
 import {
   orderItems,
   orders,
@@ -260,6 +260,9 @@ export class OrdersService {
         .set({
           status: input.status,
           paymentStatus: nextPaymentStatus,
+          ...(isTerminalOrderStatus(input.status)
+            ? { etaSeconds: null, etaUpdatedAt: null }
+            : {}),
           version: order.version + 1,
           updatedAt: now,
           acceptedAt: input.status === 'ACCEPTED' ? now : order.acceptedAt,
@@ -414,6 +417,8 @@ export class OrdersService {
     order: Order,
     items: Array<typeof orderItems.$inferSelect>,
   ): OrderResponse {
+    // Older finished orders may still have an ETA persisted.
+    const finished = isTerminalOrderStatus(order.status);
     return {
       id: order.id,
       customer_id: order.customerId,
@@ -428,8 +433,8 @@ export class OrdersService {
         address: order.deliveryAddress,
       },
       assigned_rider_id: order.assignedRiderId,
-      eta_seconds: order.etaSeconds,
-      eta_updated_at: order.etaUpdatedAt?.toISOString() ?? null,
+      eta_seconds: finished ? null : order.etaSeconds,
+      eta_updated_at: finished ? null : order.etaUpdatedAt?.toISOString() ?? null,
       items: items.map((item) => ({
         menu_item_id: item.menuItemId,
         name: item.nameSnapshot,

@@ -56,7 +56,7 @@ Unauthorized/missing orders return JSON `403`/`404` before streaming headers ope
 1. `event: snapshot` — current status, `assigned_rider_id`, latest `location`, `location_stale`, `eta_seconds`
 2. Live events from Redis Pub/Sub (`order:<id>:events`): `status`, `assignment`, `location` (with updated `eta_seconds`), and `heartbeat` every 15s.
 
-The stream closes after sending a `DELIVERED` or `CANCELLED` status. Reconnecting to a finished order returns one final snapshot with `location: null`, `location_stale: true` and `eta_seconds: null`, then closes.
+The stream closes after sending a `DELIVERED` or `CANCELLED` status with `eta_seconds: null`. Reconnecting to a finished order returns one final snapshot with `location: null`, `location_stale: true` and `eta_seconds: null`, then closes. Finished orders also return `null` for both `eta_seconds` and `eta_updated_at` in the order API.
 
 ### AI support
 

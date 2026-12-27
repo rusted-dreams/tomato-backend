@@ -23,6 +23,9 @@ function setup(
 ) {
   const db = {
     select: vi.fn().mockReturnThis(),
+    update: vi.fn().mockReturnThis(),
+    set: vi.fn().mockReturnThis(),
+    returning: vi.fn(),
     from: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
     leftJoin: vi.fn().mockReturnThis(),
@@ -63,10 +66,54 @@ function setup(
     redis as unknown as RedisService,
     { get: () => 60 } as unknown as ConfigService<EnvConfig, true>,
   );
-  return { service, redis, sub };
+  return { service, redis, sub, db };
 }
 
-describe('Order tracking privacy', () => {
+describe('Order tracking', () => {
+  it.each(['assignment', 'location'])(
+    'does not publish a stale %s when the ETA update no longer matches an active order',
+    async (event) => {
+      const { service, db } = setup('READY');
+      const route = {
+        orderId: 'order',
+        orderStatus: 'READY',
+        restaurantLat: 12.98,
+        restaurantLng: 77.59,
+        deliveryLat: 12.99,
+        deliveryLng: 77.59,
+      };
+      db.limit.mockReset().mockResolvedValue([route]);
+      if (event === 'location') db.where.mockResolvedValueOnce([route]);
+      db.returning.mockResolvedValue([]);
+      const publish = vi.spyOn(service, 'publish').mockResolvedValue(undefined);
+      if (event === 'assignment') {
+        await service.publishAssignment('order', 'rider');
+      } else {
+        await service.publishRiderLocation(
+          'rider',
+          12.97,
+          77.59,
+          new Date().toISOString(),
+        );
+      }
+      expect(db.returning).toHaveBeenCalledOnce();
+      expect(publish).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['DELIVERED', 'CANCELLED'])(
+    'clears the live ETA in the final %s event',
+    async (status) => {
+      const { service } = setup('READY');
+      const publish = vi.spyOn(service, 'publish').mockResolvedValue(undefined);
+      await service.publishStatusChange('order', status);
+      expect(publish).toHaveBeenCalledWith('order', {
+        type: 'status',
+        data: expect.objectContaining({ status, eta_seconds: null }),
+      });
+    },
+  );
+
   it.each(['DELIVERED', 'CANCELLED'] as const)(
     'returns a final snapshot without reading rider presence for %s',
     async (status) => {

@@ -123,6 +123,29 @@ describe('SupportService', () => {
     expect(tools.getOrderStatus).not.toHaveBeenCalled();
   });
 
+  it.each(['DELIVERED', 'CANCELLED'])(
+    'omits stale ETA data for a %s order even when the rider is online',
+    async (status) => {
+      const { ask, tools } = setup();
+      tools.getOrderStatus.mockResolvedValue({
+        status,
+        assigned_rider_id: 'r-1',
+        eta_seconds: 174,
+      });
+      tools.getRiderPresence.mockResolvedValue({
+        online: true,
+        eta_seconds: 174,
+      });
+
+      const res = await ask('When will it arrive?');
+      expect(res.eta_seconds).toBeNull();
+      expect(res.evidence.order.eta_seconds).toBeNull();
+      expect(res.evidence.rider_presence.eta_seconds).toBeNull();
+      expect(res.answer).toContain(status);
+      expect(res.answer).not.toMatch(/ETA|174/);
+    },
+  );
+
   describe.each(['openai', 'gemini'] as const)('%s', (provider) => {
     it.each([
       ['Your order has been delivered.', undefined],

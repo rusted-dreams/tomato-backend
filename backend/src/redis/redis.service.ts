@@ -8,7 +8,7 @@ export class RedisService implements OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   readonly client: Redis;
 
-  constructor(private readonly config: ConfigService<EnvConfig, true>) {
+  constructor(config: ConfigService<EnvConfig, true>) {
     this.client = new Redis(config.get('REDIS_URL', { infer: true }), {
       lazyConnect: true,
       maxRetriesPerRequest: 2,

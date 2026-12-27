@@ -1,4 +1,8 @@
-import { estimateEtaSeconds, haversineMeters } from './eta.js';
+import {
+  estimateEtaSeconds,
+  estimateRouteEtas,
+  haversineMeters,
+} from './eta.js';
 
 describe('ETA calculation', () => {
   const restaurant = { lat: 12.9716, lng: 77.5946 };
@@ -33,6 +37,50 @@ describe('ETA calculation', () => {
     expect(prePickup).not.toBeNull();
     expect(postPickup).not.toBeNull();
     expect(prePickup!).toBeGreaterThan(postPickup!);
+  });
+
+  it('includes earlier dropoffs and their service time, without repeating a shared pickup', () => {
+    const order = {
+      orderId: 'first',
+      orderStatus: 'READY',
+      restaurantId: 'same',
+      restaurantLocation: restaurant,
+      deliveryLocation: delivery,
+    };
+    const second = {
+      ...order,
+      orderId: 'second',
+      deliveryLocation: restaurant,
+    };
+    const etas = estimateRouteEtas([order, second], restaurant, 1, 10);
+    expect(etas.get('first')).toBe(111);
+    expect(etas.get('second')).toBe(402);
+    expect(estimateRouteEtas([second], restaurant, 1, 10).get('second')).toBe(
+      0,
+    );
+    expect(
+      estimateRouteEtas([order, second], null, 1, 10).get('second'),
+    ).toBeNull();
+  });
+
+  it('visits outstanding pickups and skips completed ones', () => {
+    const first = {
+      orderId: 'first',
+      orderStatus: 'PICKED_UP',
+      restaurantId: 'one',
+      restaurantLocation: rider,
+      deliveryLocation: restaurant,
+    };
+    const second = {
+      ...first,
+      orderId: 'second',
+      orderStatus: 'READY',
+      restaurantId: 'two',
+      restaurantLocation: delivery,
+    };
+    const etas = estimateRouteEtas([first, second], restaurant, 1, 10);
+    expect(etas.get('first')).toBe(402);
+    expect(etas.get('second')).toBe(582);
   });
 
   it('returns null ETA when rider location is missing or order is terminal', () => {

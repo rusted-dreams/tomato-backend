@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import type { PublicActor } from '../actors/actors.repository.js';
 import { restaurants, riders } from '../actors/actors.schema.js';
 import { AppException } from '../common/app-error.js';
@@ -148,12 +148,22 @@ export class DispatchService {
         );
       }
 
-      // Check real wall-clock time after acquiring locks so late accepts fail even if the sweeper lagged.
+      // A pending offer may have been issued by an older worker. Recheck
+      // against active assignments under the rider lock before accepting it.
+      const available = order.status === 'READY' && !order.assignedRiderId;
+      const incompatible =
+        available &&
+        rider.activeSlots > 0 &&
+        offer.expiresAt.getTime() > Date.now() &&
+        !(await this.canBatch(tx, rider.id, order.id, false));
+
+      // Check wall-clock time after all locks and route reads.
       const now = new Date();
-      if (now.getTime() >= offer.expiresAt.getTime()) {
+      const expired = now >= offer.expiresAt;
+      if (expired || !available || incompatible) {
         await tx
           .update(dispatchOffers)
-          .set({ status: 'EXPIRED', respondedAt: now })
+          .set({ status: expired ? 'EXPIRED' : 'CANCELLED', respondedAt: now })
           .where(eq(dispatchOffers.id, offer.id));
 
         await tx
@@ -161,26 +171,14 @@ export class DispatchService {
           .set({ reservedSlots: sql`GREATEST(${riders.reservedSlots} - 1, 0)` })
           .where(eq(riders.id, rider.id));
 
-        if (order.status === 'READY' && !order.assignedRiderId) {
+        if (available) {
           await tx
             .insert(dispatchJobs)
             .values({ orderId: order.id, status: 'PENDING', availableAt: now })
             .onConflictDoNothing();
         }
-        return { kind: 'expired' as const };
-      }
-
-      if (order.status !== 'READY' || order.assignedRiderId) {
-        await tx
-          .update(dispatchOffers)
-          .set({ status: 'CANCELLED', respondedAt: now })
-          .where(eq(dispatchOffers.id, offer.id));
-
-        await tx
-          .update(riders)
-          .set({ reservedSlots: sql`GREATEST(${riders.reservedSlots} - 1, 0)` })
-          .where(eq(riders.id, rider.id));
-
+        if (expired) return { kind: 'expired' as const };
+        if (incompatible) return { kind: 'incompatible' as const };
         return { kind: 'order_unavailable' as const };
       }
 
@@ -239,6 +237,13 @@ export class DispatchService {
         'OFFER_EXPIRED',
         'Offer expired before acceptance',
         HttpStatus.GONE,
+      );
+    }
+    if (result.kind === 'incompatible') {
+      throw new AppException(
+        'INCOMPATIBLE_ROUTE',
+        'Offer conflicts with your current route',
+        HttpStatus.CONFLICT,
       );
     }
     if (result.kind === 'order_unavailable') {
@@ -401,8 +406,6 @@ export class DispatchService {
         assignedRiderId: orders.assignedRiderId,
         restaurantLat: restaurants.lat,
         restaurantLng: restaurants.lng,
-        deliveryLat: orders.deliveryLat,
-        deliveryLng: orders.deliveryLng,
       })
       .from(orders)
       .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
@@ -451,13 +454,6 @@ export class DispatchService {
         candidate.riderId,
         candidate.distanceMeters,
         offerTtlSeconds,
-        {
-          restaurant: {
-            lat: orderRow.restaurantLat,
-            lng: orderRow.restaurantLng,
-          },
-          delivery: { lat: orderRow.deliveryLat, lng: orderRow.deliveryLng },
-        },
       );
       if (outcome === 'offered' || outcome === 'done') {
         return;
@@ -474,16 +470,67 @@ export class DispatchService {
     );
   }
 
+  // Caller holds the rider lock. Reservations must fit every route that
+  // could still be accepted. At acceptance only committed routes take priority.
+  private async canBatch(
+    tx: Pick<Database, 'select'>,
+    riderId: string,
+    orderId: string,
+    includePending: boolean,
+  ): Promise<boolean> {
+    const routeIds = tx
+      .select({ orderId: orders.id })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .unionAll(
+        tx
+          .select({ orderId: orderAssignments.orderId })
+          .from(orderAssignments)
+          .where(
+            and(
+              eq(orderAssignments.riderId, riderId),
+              eq(orderAssignments.status, 'ACTIVE'),
+            ),
+          ),
+      );
+
+    if (includePending) {
+      routeIds.unionAll(
+        tx
+          .select({ orderId: dispatchOffers.orderId })
+          .from(dispatchOffers)
+          .where(
+            and(
+              eq(dispatchOffers.riderId, riderId),
+              eq(dispatchOffers.status, 'PENDING'),
+              gt(dispatchOffers.expiresAt, new Date()),
+            ),
+          ),
+      );
+    }
+
+    const routes = await tx
+      .select({
+        id: orders.id,
+        restaurant: { lat: restaurants.lat, lng: restaurants.lng },
+        delivery: { lat: orders.deliveryLat, lng: orders.deliveryLng },
+      })
+      .from(orders)
+      .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
+      .where(inArray(orders.id, routeIds));
+
+    const candidate = routes.find((route) => route.id === orderId);
+    return !!candidate && routes.every(
+      (route) => route.id === orderId || isBatchCompatible(candidate, route),
+    );
+  }
+
   private async tryOfferToRider(
     jobId: string,
     orderId: string,
     riderId: string,
     distanceMeters: number,
     offerTtlSeconds: number,
-    candidateRoute: {
-      restaurant: { lat: number; lng: number };
-      delivery: { lat: number; lng: number };
-    },
   ): Promise<'offered' | 'skip_rider' | 'done'> {
     try {
       return await this.db.transaction(async (tx) => {
@@ -532,34 +579,12 @@ export class DispatchService {
           return 'skip_rider' as const;
         }
 
-        // B1 batching: a busy rider may take a 2nd order only if it shares a nearby route.
-        if (rider.activeSlots > 0) {
-          const activeRoutes = await tx
-            .select({
-              restaurantLat: restaurants.lat,
-              restaurantLng: restaurants.lng,
-              deliveryLat: orders.deliveryLat,
-              deliveryLng: orders.deliveryLng,
-            })
-            .from(orderAssignments)
-            .innerJoin(orders, eq(orderAssignments.orderId, orders.id))
-            .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
-            .where(
-              and(
-                eq(orderAssignments.riderId, rider.id),
-                eq(orderAssignments.status, 'ACTIVE'),
-              ),
-            );
-
-          const compatible = activeRoutes.every((r) =>
-            isBatchCompatible(candidateRoute, {
-              restaurant: { lat: r.restaurantLat, lng: r.restaurantLng },
-              delivery: { lat: r.deliveryLat, lng: r.deliveryLng },
-            }),
-          );
-          if (!compatible) {
-            return 'skip_rider' as const;
-          }
+        // The rider row serializes reservations, even across different orders.
+        if (
+          rider.activeSlots + rider.reservedSlots > 0 &&
+          !(await this.canBatch(tx, rider.id, orderId, true))
+        ) {
+          return 'skip_rider' as const;
         }
 
         const now = new Date();

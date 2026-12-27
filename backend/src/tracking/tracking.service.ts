@@ -21,10 +21,11 @@ import {
   RIDER_GEO_KEY,
   RIDER_LAST_SEEN_KEY,
 } from '../riders/rider-locations.service.js';
-import { estimateEtaSeconds } from './eta.js';
+import { estimateRouteEtas, type LatLng, type RouteOrder } from './eta.js';
 
 export interface TrackingEvent {
-  type: 'snapshot' | 'status' | 'assignment' | 'location' | 'eta' | 'rider_offline';
+  type:
+    'snapshot' | 'status' | 'assignment' | 'location' | 'eta' | 'rider_offline';
   data: Record<string, unknown>;
 }
 
@@ -54,7 +55,11 @@ export class TrackingService {
     }
   }
 
-  async publishStatusChange(orderId: string, status: string): Promise<void> {
+  async publishStatusChange(
+    orderId: string,
+    status: string,
+    riderId?: string | null,
+  ): Promise<void> {
     await this.publish(orderId, {
       type: 'status',
       data: {
@@ -64,21 +69,29 @@ export class TrackingService {
         at: new Date().toISOString(),
       },
     });
+    if (riderId) await this.refreshRoute(riderId);
   }
 
   async publishAssignment(orderId: string, riderId: string): Promise<void> {
-    const eta = await this.computeAndPersistOrderEta(orderId, riderId);
-    if (!eta) return;
-    await this.publish(orderId, {
-      type: 'assignment',
-      data: {
-        order_id: orderId,
-        rider_id: riderId,
-        eta_seconds: eta.etaSeconds,
-        location_stale: eta.locationStale,
-        at: new Date().toISOString(),
-      },
-    });
+    await this.refreshRoute(riderId, orderId);
+  }
+
+  private async refreshRoute(riderId: string, assignedOrderId?: string) {
+    try {
+      const presence = await this.readRiderPresence(riderId);
+      await this.publishRoute(
+        riderId,
+        presence.online ? presence.location : null,
+        new Date().toISOString(),
+        { assignedOrderId },
+      );
+    } catch (error) {
+      // The assignment or status change already committed. The next GPS
+      // ping recomputes every active ETA if tracking is temporarily down.
+      this.logger.warn(
+        `Could not refresh route for rider ${riderId}: ${String(error)}`,
+      );
+    }
   }
 
   async publishRiderLocation(
@@ -87,14 +100,19 @@ export class TrackingService {
     lng: number,
     receivedAtIso: string,
   ): Promise<void> {
-    const activeRows = await this.db
+    await this.publishRoute(riderId, { lat, lng }, receivedAtIso, {
+      isPing: true,
+    });
+  }
+
+  private async activeRoute(riderId: string): Promise<RouteOrder[]> {
+    return this.db
       .select({
-        orderId: orderAssignments.orderId,
+        orderId: orders.id,
         orderStatus: orders.status,
-        restaurantLat: restaurants.lat,
-        restaurantLng: restaurants.lng,
-        deliveryLat: orders.deliveryLat,
-        deliveryLng: orders.deliveryLng,
+        restaurantId: restaurants.id,
+        restaurantLocation: { lat: restaurants.lat, lng: restaurants.lng },
+        deliveryLocation: { lat: orders.deliveryLat, lng: orders.deliveryLng },
       })
       .from(orderAssignments)
       .innerJoin(orders, eq(orderAssignments.orderId, orders.id))
@@ -103,36 +121,46 @@ export class TrackingService {
         and(
           eq(orderAssignments.riderId, riderId),
           eq(orderAssignments.status, 'ACTIVE'),
+          inArray(orders.status, ['READY', 'PICKED_UP']),
         ),
-      );
+      )
+      .orderBy(orderAssignments.assignedAt, orderAssignments.orderId);
+  }
 
-    const roadFactor = this.config.get('ETA_ROAD_FACTOR', { infer: true });
-    const avgSpeedMps = this.config.get('ETA_AVG_SPEED_MPS', { infer: true });
+  private routeEtas(route: RouteOrder[], location: LatLng | null) {
+    return estimateRouteEtas(
+      route,
+      location,
+      this.config.get('ETA_ROAD_FACTOR', { infer: true }),
+      this.config.get('ETA_AVG_SPEED_MPS', { infer: true }),
+    );
+  }
 
+  private async publishRoute(
+    riderId: string,
+    location: LatLng | null,
+    at: string,
+    { assignedOrderId, isPing }: { assignedOrderId?: string; isPing?: boolean },
+  ) {
+    const route = await this.activeRoute(riderId);
+    const estimates = this.routeEtas(route, location);
     await Promise.all(
-      activeRows.map(async (row) => {
-        const etaSeconds = estimateEtaSeconds({
-          orderStatus: row.orderStatus,
-          riderLocation: { lat, lng },
-          restaurantLocation: { lat: row.restaurantLat, lng: row.restaurantLng },
-          deliveryLocation: { lat: row.deliveryLat, lng: row.deliveryLng },
-          roadFactor,
-          avgSpeedMps,
-        });
-
-        const saved = await this.saveActiveEta(row.orderId, riderId, etaSeconds);
-        if (!saved) return;
-
-        await this.publish(row.orderId, {
-          type: 'location',
+      route.map(async ({ orderId }) => {
+        const etaSeconds = estimates.get(orderId) ?? null;
+        if (!(await this.saveActiveEta(orderId, riderId, etaSeconds))) return;
+        await this.publish(orderId, {
+          type: isPing
+            ? 'location'
+            : orderId === assignedOrderId
+              ? 'assignment'
+              : 'eta',
           data: {
-            order_id: row.orderId,
+            order_id: orderId,
             rider_id: riderId,
-            lat,
-            lng,
+            ...(isPing ? location : {}),
             eta_seconds: etaSeconds,
-            location_stale: false,
-            at: receivedAtIso,
+            location_stale: !location,
+            at,
           },
         });
       }),
@@ -167,7 +195,10 @@ export class TrackingService {
             type: event.type,
             data: event.data,
           });
-          if (event.type === 'status' && isTerminalOrderStatus(event.data.status)) {
+          if (
+            event.type === 'status' &&
+            isTerminalOrderStatus(event.data.status)
+          ) {
             subscriber.complete();
           }
         } catch {
@@ -215,8 +246,6 @@ export class TrackingService {
     const [row] = await this.db
       .select({
         order: orders,
-        restaurantLat: restaurants.lat,
-        restaurantLng: restaurants.lng,
         restaurantOwnerActorId: restaurants.ownerActorId,
         assignedRiderActorId: riders.actorId,
       })
@@ -238,7 +267,9 @@ export class TrackingService {
         user.id === row.assignedRiderActorId);
 
     if (!allowed) {
-      throw new ForbiddenException('You do not have access to track this order');
+      throw new ForbiddenException(
+        'You do not have access to track this order',
+      );
     }
 
     const snapshot = {
@@ -256,83 +287,27 @@ export class TrackingService {
     const presence = await this.readRiderPresence(riderId);
     // The assignment may have ended while Redis was returning the rider's
     // current position. Never expose that position to a previous customer.
-    const [current] = await this.db
-      .select({ status: orders.status, activeRiderId: orderAssignments.riderId })
-      .from(orders)
-      .leftJoin(
-        orderAssignments,
-        and(
-          eq(orderAssignments.orderId, orders.id),
-          eq(orderAssignments.status, 'ACTIVE'),
-        ),
-      )
-      .where(eq(orders.id, orderId))
-      .limit(1);
-
-    if (!current) throw new NotFoundException('Order not found');
-    snapshot.status = current.status;
-    if (isTerminalOrderStatus(current.status) || current.activeRiderId !== riderId) {
-      return snapshot;
+    const route = await this.activeRoute(riderId);
+    const current = route.find((order) => order.orderId === orderId);
+    if (!current) {
+      const [latest] = await this.db
+        .select({ status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1);
+      if (!latest) throw new NotFoundException('Order not found');
+      return { ...snapshot, status: latest.status };
     }
 
-    const location =
-      presence.lat !== null && presence.lng !== null
-        ? { lat: presence.lat, lng: presence.lng }
-        : null;
     return {
       ...snapshot,
-      location,
+      status: current.orderStatus,
+      location: presence.location,
       location_stale: !presence.online,
       eta_seconds: presence.online
-        ? estimateEtaSeconds({
-            orderStatus: current.status,
-            riderLocation: location,
-            restaurantLocation: { lat: row.restaurantLat, lng: row.restaurantLng },
-            deliveryLocation: {
-              lat: row.order.deliveryLat,
-              lng: row.order.deliveryLng,
-            },
-            roadFactor: this.config.get('ETA_ROAD_FACTOR', { infer: true }),
-            avgSpeedMps: this.config.get('ETA_AVG_SPEED_MPS', { infer: true }),
-          })
+        ? (this.routeEtas(route, presence.location).get(orderId) ?? null)
         : null,
     };
-  }
-
-  private async computeAndPersistOrderEta(orderId: string, riderId: string) {
-    const [row] = await this.db
-      .select({
-        orderStatus: orders.status,
-        restaurantLat: restaurants.lat,
-        restaurantLng: restaurants.lng,
-        deliveryLat: orders.deliveryLat,
-        deliveryLng: orders.deliveryLng,
-      })
-      .from(orders)
-      .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
-      .where(eq(orders.id, orderId))
-      .limit(1);
-
-    if (!row || isTerminalOrderStatus(row.orderStatus)) return null;
-
-    const presence = await this.readRiderPresence(riderId);
-    const etaSeconds =
-      presence.online && presence.lat !== null && presence.lng !== null
-        ? estimateEtaSeconds({
-            orderStatus: row.orderStatus,
-            riderLocation: { lat: presence.lat, lng: presence.lng },
-            restaurantLocation: {
-              lat: row.restaurantLat,
-              lng: row.restaurantLng,
-            },
-            deliveryLocation: { lat: row.deliveryLat, lng: row.deliveryLng },
-            roadFactor: this.config.get('ETA_ROAD_FACTOR', { infer: true }),
-            avgSpeedMps: this.config.get('ETA_AVG_SPEED_MPS', { infer: true }),
-          })
-        : null;
-
-    const saved = await this.saveActiveEta(orderId, riderId, etaSeconds);
-    return saved ? { etaSeconds, locationStale: !presence.online } : null;
   }
 
   private async saveActiveEta(
@@ -366,8 +341,7 @@ export class TrackingService {
     const offlineMs =
       this.config.get('RIDER_OFFLINE_SECONDS', { infer: true }) * 1000;
     return {
-      lng: point ? Number(point[0]) : null,
-      lat: point ? Number(point[1]) : null,
+      location: point ? { lng: Number(point[0]), lat: Number(point[1]) } : null,
       online: lastSeenMs !== null && Date.now() - lastSeenMs < offlineMs,
     };
   }

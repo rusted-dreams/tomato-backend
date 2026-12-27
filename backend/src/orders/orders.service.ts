@@ -239,14 +239,19 @@ export class OrdersService {
         assignedRiderActorId = rider?.actorId ?? null;
       }
 
+      const access = {
+        customerId: order.customerId,
+        restaurantOwnerActorId: restaurant.ownerActorId,
+        assignedRiderActorId,
+      };
+      // Transition errors contain the current status. Check visibility first.
+      await this.authorization.authorize(OrderPolicy, 'view', user, access);
       assertLegalTransition({
+        ...access,
         from: order.status,
         to: input.status,
         paymentStatus: order.paymentStatus,
         actor: user,
-        customerId: order.customerId,
-        restaurantOwnerActorId: restaurant.ownerActorId,
-        assignedRiderActorId,
       });
 
       const now = new Date();
@@ -382,7 +387,11 @@ export class OrdersService {
       return { order: nextOrder, items };
     });
 
-    await this.tracking.publishStatusChange(updated.order.id, updated.order.status);
+    await this.tracking.publishStatusChange(
+      updated.order.id,
+      updated.order.status,
+      updated.order.assignedRiderId,
+    );
     return this.toResponse(updated.order, updated.items);
   }
 

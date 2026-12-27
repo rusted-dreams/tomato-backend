@@ -10,6 +10,7 @@ import {
 } from '../actors/actors.schema.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import type { Database } from '../db/database.js';
+import { MAX_GEO_LATITUDE } from '../riders/geo.js';
 import { RiderLocationsService } from '../riders/rider-locations.service.js';
 import type {
   CreateEvalActorsInput,
@@ -62,7 +63,7 @@ export class EvalService {
 
         const riderCoords = riderActors.map((actor, i) => ({
           actorId: actor.id,
-          lat: jitter(input.near.lat, i, -90, 90),
+          lat: jitter(input.near.lat, i, -MAX_GEO_LATITUDE, MAX_GEO_LATITUDE),
           lng: jitter(input.near.lng, i + 3, -180, 180),
         }));
 
@@ -113,7 +114,7 @@ export class EvalService {
             ownerActors.map((owner, i) => ({
               ownerActorId: owner.id,
               name: `Eval Restaurant ${i + 1}`,
-              lat: jitter(input.near.lat, i + 1, -90, 90),
+              lat: jitter(input.near.lat, i + 1, -MAX_GEO_LATITUDE, MAX_GEO_LATITUDE),
               lng: jitter(input.near.lng, i + 2, -180, 180),
             })),
           )

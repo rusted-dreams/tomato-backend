@@ -21,7 +21,17 @@ function setup(
   latestStatus = status,
   activeRiderId: string | null = 'rider',
 ) {
+  const route = {
+    orderId: 'order',
+    orderStatus: latestStatus,
+    restaurantId: 'kitchen',
+    restaurantLocation: { lat: 12.98, lng: 77.59 },
+    deliveryLocation: { lat: 12.99, lng: 77.59 },
+  };
   const db = {
+    orderBy: vi
+      .fn()
+      .mockResolvedValue(activeRiderId === 'rider' ? [route] : []),
     select: vi.fn().mockReturnThis(),
     update: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
@@ -40,11 +50,7 @@ function setup(
             status,
             assignedRiderId: 'rider',
             etaSeconds: 123,
-            deliveryLat: 12.99,
-            deliveryLng: 77.59,
           },
-          restaurantLat: 12.98,
-          restaurantLng: 77.59,
         },
       ])
       .mockResolvedValueOnce([{ status: latestStatus, activeRiderId }]),
@@ -66,24 +72,46 @@ function setup(
     redis as unknown as RedisService,
     { get: () => 60 } as unknown as ConfigService<EnvConfig, true>,
   );
-  return { service, redis, sub, db };
+  return { service, redis, sub, db, route };
 }
 
 describe('Order tracking', () => {
+  it('uses the same batch ETA for assignment, GPS and reconnect without sharing other stops', async () => {
+    const { service, db, route } = setup('READY');
+    const first = { ...route, orderId: 'first' };
+    db.orderBy.mockResolvedValue([first, route]);
+    db.returning.mockResolvedValue([{ id: 'order' }]);
+    const publish = vi.spyOn(service, 'publish').mockResolvedValue(undefined);
+    const stream = await service.createOrderStream(customer, 'order');
+    const snapshot = await firstValueFrom(stream);
+    const eta = (snapshot.data as { eta_seconds: number }).eta_seconds;
+    expect(eta).toBeGreaterThan(180);
+    expect(JSON.stringify(snapshot.data)).not.toContain('first');
+    await service.publishAssignment('order', 'rider');
+    await service.publishRiderLocation(
+      'rider',
+      12.97,
+      77.59,
+      new Date().toISOString(),
+    );
+    for (const type of ['assignment', 'location']) {
+      expect(publish).toHaveBeenCalledWith('order', {
+        type,
+        data: expect.objectContaining({ eta_seconds: eta }),
+      });
+    }
+    db.orderBy.mockResolvedValue([route]);
+    await service.publishStatusChange('first', 'DELIVERED', 'rider');
+    expect(publish).toHaveBeenCalledWith('order', {
+      type: 'eta',
+      data: expect.objectContaining({ eta_seconds: eta - 180 }),
+    });
+  });
+
   it.each(['assignment', 'location'])(
     'does not publish a stale %s when the ETA update no longer matches an active order',
     async (event) => {
       const { service, db } = setup('READY');
-      const route = {
-        orderId: 'order',
-        orderStatus: 'READY',
-        restaurantLat: 12.98,
-        restaurantLng: 77.59,
-        deliveryLat: 12.99,
-        deliveryLng: 77.59,
-      };
-      db.limit.mockReset().mockResolvedValue([route]);
-      if (event === 'location') db.where.mockResolvedValueOnce([route]);
       db.returning.mockResolvedValue([]);
       const publish = vi.spyOn(service, 'publish').mockResolvedValue(undefined);
       if (event === 'assignment') {

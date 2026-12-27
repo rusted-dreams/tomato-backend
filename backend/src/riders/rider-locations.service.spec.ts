@@ -1,3 +1,7 @@
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
 import type { EnvConfig } from '../config/env.schema.js';
@@ -12,14 +16,8 @@ describe('RiderLocationsService', () => {
   const now = 1_700_000_000_000;
 
   function makeService() {
-    const exec = vi.fn().mockResolvedValue([]);
-    const pipeline = {
-      geoadd: vi.fn().mockReturnThis(),
-      zadd: vi.fn().mockReturnThis(),
-      exec,
-    };
     const client = {
-      pipeline: vi.fn().mockReturnValue(pipeline),
+      eval: vi.fn().mockResolvedValue(0),
       call: vi.fn(),
       geopos: vi.fn(),
       zscore: vi.fn(),
@@ -35,17 +33,46 @@ describe('RiderLocationsService', () => {
     return {
       service: new RiderLocationsService(redis, config),
       client,
-      pipeline,
     };
   }
 
   it('writes lng before lat to Redis GEO and records server timestamp', async () => {
-    const { service, pipeline } = makeService();
+    const { service, client } = makeService();
     const res = await service.updateLocation('r1', 12.9716, 77.5946, now);
 
-    expect(pipeline.geoadd).toHaveBeenCalledWith(RIDER_GEO_KEY, 77.5946, 12.9716, 'r1');
-    expect(pipeline.zadd).toHaveBeenCalledWith(RIDER_LAST_SEEN_KEY, now, 'r1');
+    expect(client.eval).toHaveBeenCalledWith(
+      expect.any(String),
+      2,
+      RIDER_GEO_KEY,
+      RIDER_LAST_SEEN_KEY,
+      now,
+      77.5946,
+      12.9716,
+      'r1',
+    );
     expect(res.online).toBe(true);
+  });
+
+  it.each([88, -86, NaN])(
+    'rejects latitude %s before writing any rider',
+    async (lat) => {
+      const { service, client } = makeService();
+      await expect(
+        service.seedLocations([
+          { riderId: 'valid', lat: 12, lng: 77 },
+          { riderId: 'invalid', lat, lng: 77 },
+        ]),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(client.eval).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not report a rider online when Redis rejects the write', async () => {
+    const { service, client } = makeService();
+    client.eval.mockRejectedValueOnce(new Error('WRONGTYPE'));
+    await expect(
+      service.updateLocation('r1', 12, 77, now),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('excludes riders silent for 60 seconds or more from nearby search', async () => {
@@ -61,7 +88,13 @@ describe('RiderLocationsService', () => {
       null,
     ]);
 
-    const result = await service.findNearbyOnlineRiders(12.9716, 77.5946, 5000, 10, now);
+    const result = await service.findNearbyOnlineRiders(
+      12.9716,
+      77.5946,
+      5000,
+      10,
+      now,
+    );
     expect(result).toEqual([
       { riderId: 'r-fresh', distanceMeters: 120.5, lastSeenMs: now - 59_999 },
     ]);

@@ -23,15 +23,11 @@ import type { PublicActor } from '../actors/actors.repository.js';
 import { riders } from '../actors/actors.schema.js';
 import type { Database } from '../db/database.js';
 import { TrackingService } from '../tracking/tracking.service.js';
+import { geoPointSchema } from './geo.js';
 import { RiderLocationsService } from './rider-locations.service.js';
 
 const uuidSchema = z.uuid();
-const updateLocationSchema = z.object({
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-});
-
-type UpdateLocationInput = z.infer<typeof updateLocationSchema>;
+type UpdateLocationInput = z.infer<typeof geoPointSchema>;
 
 @ApiTags('riders')
 @ApiBearerAuth()
@@ -48,12 +44,14 @@ export class RidersController {
   @Can.Anyone()
   @ApiOperation({ summary: 'Ingest rider GPS ping into Redis GEO' })
   @ApiResponse({ status: 200, description: 'Location stored' })
+  @ApiResponse({ status: 400, description: 'Coordinates outside Redis GEO bounds' })
+  @ApiResponse({ status: 503, description: 'Location storage unavailable' })
   @ApiResponse({ status: 403, description: 'Caller does not own this rider' })
   @ApiResponse({ status: 404, description: 'Rider not found' })
   async updateLocation(
     @CurrentUser() user: PublicActor,
     @Param('id', { schema: uuidSchema }) riderId: string,
-    @Body({ schema: updateLocationSchema }) body: UpdateLocationInput,
+    @Body({ schema: geoPointSchema }) body: UpdateLocationInput,
   ) {
     const [rider] = await this.db
       .select({ id: riders.id, actorId: riders.actorId })

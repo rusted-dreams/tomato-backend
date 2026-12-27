@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
-import { Observable, finalize } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import type { PublicActor } from '../actors/actors.repository.js';
 import { restaurants, riders } from '../actors/actors.schema.js';
 import type { EnvConfig } from '../config/env.schema.js';
@@ -29,6 +29,10 @@ export interface TrackingEvent {
 
 export function orderChannel(orderId: string): string {
   return `order:${orderId}:events`;
+}
+
+function isTerminal(status: unknown): boolean {
+  return status === 'DELIVERED' || status === 'CANCELLED';
 }
 
 @Injectable()
@@ -139,10 +143,13 @@ export class TrackingService {
     orderId: string,
   ): Promise<Observable<MessageEvent>> {
     const snapshot = await this.buildAuthorizedSnapshot(user, orderId);
+    if (isTerminal(snapshot.status)) {
+      return of({ type: 'snapshot', data: snapshot });
+    }
     const channel = orderChannel(orderId);
-    const sub = this.redis.createSubscriber();
 
     return new Observable<MessageEvent>((subscriber) => {
+      const sub = this.redis.createSubscriber();
       let closed = false;
       let heartbeat: NodeJS.Timeout | null = null;
 
@@ -159,6 +166,9 @@ export class TrackingService {
             type: event.type,
             data: event.data,
           });
+          if (event.type === 'status' && isTerminal(event.data.status)) {
+            subscriber.complete();
+          }
         } catch {
           // Ignore malformed pub/sub payloads.
         }
@@ -171,6 +181,7 @@ export class TrackingService {
           await sub.connect();
           if (closed) return;
           await sub.subscribe(channel);
+          if (closed) return;
           heartbeat = setInterval(() => {
             if (!closed) {
               subscriber.next({
@@ -193,19 +204,10 @@ export class TrackingService {
         closed = true;
         if (heartbeat) clearInterval(heartbeat);
         sub.off('message', onMessage);
-        if (sub.status !== 'end' && sub.status !== 'wait') {
-          void sub.unsubscribe(channel).finally(() => sub.disconnect());
-        } else {
-          sub.disconnect();
-        }
+        // This Redis connection belongs exclusively to this stream.
+        sub.disconnect();
       };
-    }).pipe(
-      finalize(() => {
-        if (sub.status !== 'end') {
-          sub.disconnect();
-        }
-      }),
-    );
+    });
   }
 
   private async buildAuthorizedSnapshot(user: PublicActor, orderId: string) {
@@ -238,46 +240,61 @@ export class TrackingService {
       throw new ForbiddenException('You do not have access to track this order');
     }
 
-    let riderLocation: { lat: number; lng: number } | null = null;
-    let locationStale = true;
-    let etaSeconds = row.order.etaSeconds;
-
-    if (row.order.assignedRiderId) {
-      const presence = await this.readRiderPresence(row.order.assignedRiderId);
-      riderLocation =
-        presence.lat !== null && presence.lng !== null
-          ? { lat: presence.lat, lng: presence.lng }
-          : null;
-      locationStale = !presence.online;
-
-      if (presence.online && riderLocation) {
-        etaSeconds = estimateEtaSeconds({
-          orderStatus: row.order.status,
-          riderLocation,
-          restaurantLocation: {
-            lat: row.restaurantLat,
-            lng: row.restaurantLng,
-          },
-          deliveryLocation: {
-            lat: row.order.deliveryLat,
-            lng: row.order.deliveryLng,
-          },
-          roadFactor: this.config.get('ETA_ROAD_FACTOR', { infer: true }),
-          avgSpeedMps: this.config.get('ETA_AVG_SPEED_MPS', { infer: true }),
-        });
-      } else {
-        etaSeconds = null;
-      }
-    }
-
-    return {
+    const snapshot = {
       order_id: row.order.id,
       status: row.order.status,
       assigned_rider_id: row.order.assignedRiderId,
-      location: riderLocation,
-      location_stale: locationStale,
-      eta_seconds: etaSeconds,
+      location: null,
+      location_stale: true,
+      eta_seconds: null,
       at: new Date().toISOString(),
+    };
+    const riderId = row.order.assignedRiderId;
+    if (!riderId || isTerminal(snapshot.status)) return snapshot;
+
+    const presence = await this.readRiderPresence(riderId);
+    // The assignment may have ended while Redis was returning the rider's
+    // current position. Never expose that position to a previous customer.
+    const [current] = await this.db
+      .select({ status: orders.status, activeRiderId: orderAssignments.riderId })
+      .from(orders)
+      .leftJoin(
+        orderAssignments,
+        and(
+          eq(orderAssignments.orderId, orders.id),
+          eq(orderAssignments.status, 'ACTIVE'),
+        ),
+      )
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!current) throw new NotFoundException('Order not found');
+    snapshot.status = current.status;
+    if (isTerminal(current.status) || current.activeRiderId !== riderId) {
+      return snapshot;
+    }
+
+    const location =
+      presence.lat !== null && presence.lng !== null
+        ? { lat: presence.lat, lng: presence.lng }
+        : null;
+    return {
+      ...snapshot,
+      location,
+      location_stale: !presence.online,
+      eta_seconds: presence.online
+        ? estimateEtaSeconds({
+            orderStatus: current.status,
+            riderLocation: location,
+            restaurantLocation: { lat: row.restaurantLat, lng: row.restaurantLng },
+            deliveryLocation: {
+              lat: row.order.deliveryLat,
+              lng: row.order.deliveryLng,
+            },
+            roadFactor: this.config.get('ETA_ROAD_FACTOR', { infer: true }),
+            avgSpeedMps: this.config.get('ETA_AVG_SPEED_MPS', { infer: true }),
+          })
+        : null,
     };
   }
 

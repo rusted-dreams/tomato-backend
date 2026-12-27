@@ -56,6 +56,8 @@ Unauthorized/missing orders return JSON `403`/`404` before streaming headers ope
 1. `event: snapshot` — current status, `assigned_rider_id`, latest `location`, `location_stale`, `eta_seconds`
 2. Live events from Redis Pub/Sub (`order:<id>:events`): `status`, `assignment`, `location` (with updated `eta_seconds`), and `heartbeat` every 15s.
 
+The stream closes after sending a `DELIVERED` or `CANCELLED` status. Reconnecting to a finished order returns one final snapshot with `location: null`, `location_stale: true` and `eta_seconds: null`, then closes.
+
 ### Bonus features included
 - **B1 — Route batching:** Riders with `capacity >= 2` and an active order can receive a 2nd nearby order (pickup ≤ 1.5 km, dropoff ≤ 2.0 km) while preserving all slot/lock invariants.
 - **B2 — Surge-aware assignment:** `GET /api/dispatch/surge` computes live demand/supply ratio and dynamically expands dispatch radius under high load.

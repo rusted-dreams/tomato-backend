@@ -4,6 +4,7 @@ Food delivery backend built with **NestJS 12 (ESM)**, **PostgreSQL 17 + Drizzle 
 
 - **Live API:** `https://tomato-api.shubhomkar.com`
 - **Test Client (Vercel):** `https://tomato-client.shubhomkar.com`
+- **Architecture (HLD & LLD):** [architecture.md](architecture.md)
 - **OpenAPI Docs:** `https://tomato-api.shubhomkar.com/docs` (JSON at `/docs-json`)
 - **Health Probes:** `GET /healthz` (liveness), `GET /readyz` (Postgres + Redis readiness)
 

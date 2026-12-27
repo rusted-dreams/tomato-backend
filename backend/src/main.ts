@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { buildCorsOriginMatcher } from './common/cors.js';
 import { requestIdMiddleware } from './common/request-id.middleware.js';
 
 async function bootstrap() {
@@ -20,16 +21,16 @@ async function bootstrap() {
   });
 
   app.set('trust proxy', 1);
-  if (!isProd) {
-    // Allow local React test client requests and expose request ID header.
+  const corsOrigins = buildCorsOriginMatcher(process.env.CORS_ORIGINS, isProd);
+  if (corsOrigins) {
     app.enableCors({
-      origin: [
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:4173',
-        'http://127.0.0.1:4173',
+      origin: corsOrigins,
+      exposedHeaders: [
+        'X-Request-Id',
+        'Retry-After',
+        'X-RateLimit-Limit',
+        'X-RateLimit-Remaining',
       ],
-      exposedHeaders: ['X-Request-Id'],
     });
   }
   app.use(requestIdMiddleware);

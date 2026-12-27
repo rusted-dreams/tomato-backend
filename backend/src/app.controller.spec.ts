@@ -15,8 +15,15 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('should return tomato-api overview info', () => {
+      const info = appController.getInfo();
+      expect(info.name).toBe('tomato-api');
+      expect(info.message).toContain('Tomato');
+      expect(info.docs.swagger).toBe('/docs');
+      expect(info.health.liveness).toBe('/healthz');
+      expect(info.health.readiness).toBe('/readyz');
+      expect(typeof info.uptime_seconds).toBe('number');
+      expect(info.notes.length).toBeGreaterThan(0);
     });
   });
 });

@@ -3,6 +3,8 @@ import { apiRequest } from './api.js';
 import { signWebhookPayload } from './crypto.js';
 
 const STORAGE_KEY = 'tomato_test_client_state_v2';
+const DEFAULT_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3000';
 
 const DEFAULT_EVAL_FORM = {
   riders: 2,
@@ -29,7 +31,9 @@ function randomKey(prefix) {
 export default function App() {
   const saved = loadSavedState();
 
-  const [baseUrl, setBaseUrl] = useState(saved?.baseUrl ?? 'http://localhost:3000');
+  const [baseUrl, setBaseUrl] = useState(
+    saved?.baseUrl ?? DEFAULT_API_BASE_URL,
+  );
   const [actors, setActors] = useState(
     saved?.actors ?? { riders: [], restaurants: [], customers: [] },
   );
@@ -314,6 +318,7 @@ export default function App() {
 
   function handleClearSaved() {
     handleStopSse();
+    setBaseUrl(DEFAULT_API_BASE_URL);
     setActors({ riders: [], restaurants: [], customers: [] });
     setActiveToken('');
     setActiveLabel('none');
@@ -365,7 +370,7 @@ export default function App() {
             type="text"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="http://localhost:3000"
+            placeholder={DEFAULT_API_BASE_URL}
           />
         </div>
       </header>
